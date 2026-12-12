@@ -6,12 +6,19 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint --ignore-pattern .test-dist/**",
+    "test": "tsc --target ES2022 --module commonjs --moduleResolution node --esModuleInterop --skipLibCheck --types node --outDir .test-dist tests/inventory-rules.test.ts && node --test .test-dist/tests/inventory-rules.test.js"
   },
   "dependencies": {
+    "@hookform/resolvers": "^7.0.14",
+    "@tanstack/react-table": "^8.21.3",
+    "lucide-react": "^1.91.0",
     "next": "16.5.1",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "react-hook-form": "^7.93.0",
+    "recharts": "^3.11.3",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",

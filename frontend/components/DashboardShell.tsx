@@ -1,0 +1,91 @@
+"use client";
+
+import Link from "next/link";
+import Image from "next/image";
+import { usePathname, useRouter } from "next/navigation";
+import { Archive, ChevronDown, ChevronLeft, ClipboardCheck, ClipboardList, FileBarChart, LayoutDashboard, LogOut, Menu, PackageCheck, Search, ShieldCheck, Store, WalletCards, X } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { useAuth } from "./AuthProvider";
+import { AuthGuard } from "./AuthGuard";
+import { NotificationCenter } from "./NotificationCenter";
+import type { UserRole } from "../src/types/domain";
+
+type NavLink = { label: string; href: string; icon: typeof LayoutDashboard; roles: UserRole[] };
+type NavGroup = { label: string; links: NavLink[] };
+const allRoles: UserRole[] = ["storekeeper", "department-user", "hod", "finance", "director-finance", "internal-audit"];
+const navGroups: NavGroup[] = [
+  { label: "Workspace", links: [
+    { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard, roles: allRoles },
+    { label: "Inventory", href: "/dashboard/inventory", icon: Archive, roles: allRoles },
+  ] },
+  { label: "Store operations", links: [
+    { label: "Receipts", href: "/dashboard/receipts", icon: PackageCheck, roles: ["storekeeper", "finance", "director-finance", "internal-audit"] },
+    { label: "Requisitions", href: "/dashboard/requisitions", icon: ClipboardList, roles: ["department-user"] },
+    { label: "Approvals", href: "/dashboard/approvals", icon: ClipboardCheck, roles: ["hod"] },
+    { label: "Issue queue", href: "/dashboard/issues", icon: Store, roles: ["storekeeper"] },
+    { label: "Reorder tracking", href: "/dashboard/reorders", icon: PackageCheck, roles: ["storekeeper"] },
+    { label: "Board of Survey", href: "/dashboard/board-of-survey", icon: ClipboardCheck, roles: ["storekeeper", "director-finance", "internal-audit"] },
+  ] },
+  { label: "Reports & oversight", links: [
+    { label: "Finance", href: "/dashboard/finance", icon: WalletCards, roles: ["finance", "director-finance"] },
+    { label: "Reports", href: "/dashboard/reports", icon: FileBarChart, roles: ["finance", "director-finance"] },
+    { label: "Audit", href: "/dashboard/audit", icon: ShieldCheck, roles: ["internal-audit"] },
+  ] },
+];
+const roleNames: Record<UserRole, string> = { storekeeper: "Storekeeper", "department-user": "Department User", hod: "Head of Department", finance: "Finance", "director-finance": "Director of Finance", "internal-audit": "Internal Audit" };
+const COLLAPSE_KEY = "hims.sidebar-collapsed";
+
+export function DashboardShell({ children }: { children: ReactNode }) {
+  const { user, signOut, switchRole } = useAuth();
+  const router = useRouter();
+  const pathname = usePathname();
+  const [collapsed, setCollapsed] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({ Workspace: true, "Store operations": true, "Reports & oversight": true });
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setCollapsed(localStorage.getItem(COLLAPSE_KEY) === "true"), 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") setDrawerOpen(false); };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [drawerOpen]);
+
+  const toggleCollapsed = () => {
+    setCollapsed((value) => {
+      const next = !value;
+      localStorage.setItem(COLLAPSE_KEY, String(next));
+      return next;
+    });
+    setOpenGroups({ Workspace: true, "Store operations": true, "Reports & oversight": true });
+  };
+  const toggleGroup = (label: string) => setOpenGroups((current) => ({ ...current, [label]: !current[label] }));
+  const leave = () => { signOut(); router.replace("/"); };
+  const initials = user?.name.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase() || "HU";
+
+  return <AuthGuard><div className={`app-shell${collapsed ? " sidebar-collapsed" : ""}${drawerOpen ? " drawer-open" : ""}`}>
+    {drawerOpen && <button className="drawer-overlay" type="button" aria-label="Close navigation" onClick={() => setDrawerOpen(false)} />}
+    <aside className="app-sidebar" aria-label="Main navigation">
+      <div className="app-brand"><Link href="/dashboard" className="app-brand-link" aria-label="HIMS dashboard"><span className="app-logo-image"><Image src="/htu-logo.png" width={40} height={40} alt="" priority /></span><span className="app-brand-copy"><strong>HIMS</strong><small>Stores & inventory</small></span></Link><div className="sidebar-brand-actions"><button className="sidebar-collapse-toggle" type="button" onClick={toggleCollapsed} aria-label={collapsed ? "Expand sidebar" : "Minimize sidebar"} title={collapsed ? "Expand sidebar" : "Minimize sidebar"}><ChevronLeft size={17} /><span>{collapsed ? "" : "Minimize"}</span></button><button className="sidebar-mobile-close" type="button" aria-label="Close navigation" onClick={() => setDrawerOpen(false)}><X size={18} /></button></div></div>
+      <div className="sidebar-scroll">
+        {navGroups.map((group) => {
+          const visible = group.links.filter((item) => user && item.roles.includes(user.role));
+          const groupId = `sidebar-group-${group.label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+          return visible.length ? <section className={`sidebar-group${openGroups[group.label] ? " is-open" : ""}`} key={group.label}><button className="sidebar-caption sidebar-group-toggle" type="button" aria-expanded={Boolean(openGroups[group.label])} aria-controls={groupId} onClick={() => toggleGroup(group.label)}><span>{group.label}</span><ChevronDown size={14} /></button><div className="sidebar-group-content" id={groupId} aria-hidden={!openGroups[group.label]}><nav aria-label={group.label}>{visible.map((item) => { const Icon = item.icon; const active = item.href === "/dashboard" ? pathname === item.href : pathname === item.href || pathname.startsWith(`${item.href}/`); return <Link className={`shell-link${active ? " is-active" : ""}`} href={item.href} key={item.href} aria-current={active ? "page" : undefined} title={collapsed ? item.label : undefined} data-tooltip={collapsed ? item.label : undefined} tabIndex={openGroups[group.label] || collapsed ? 0 : -1} onClick={() => { setDrawerOpen(false); setProfileOpen(false); }}><Icon size={18} strokeWidth={1.8} /><span className="shell-link-label">{item.label}</span></Link>; })}</nav></div></section> : null;
+        })}
+      </div>
+      <div className="sidebar-account"><span className="account-avatar">{initials}</span><span className="sidebar-account-copy"><strong>{user?.name}</strong><small>{user ? roleNames[user.role] : ""}</small></span><button className="sidebar-logout" type="button" onClick={leave} aria-label="Sign out" title="Sign out"><LogOut size={16} /></button></div>
+    </aside>
+    <div className="shell-main">
+      <header className="shell-topbar">
+        <div className="topbar-left"><button className="mobile-menu-button" type="button" aria-label="Open navigation" aria-expanded={drawerOpen} onClick={() => setDrawerOpen(true)}><Menu size={20} /></button><label className="dashboard-search"><Search size={16} /><input aria-label="Search workspace" placeholder="Find anything..." /></label></div>
+        <div className="topbar-actions"><label className="role-switcher"><span>Demo role</span><select aria-label="Switch demo role" value={user?.role ?? "storekeeper"} onChange={(event) => switchRole(event.target.value as UserRole)}>{Object.entries(roleNames).map(([role, name]) => <option key={role} value={role}>{name}</option>)}</select></label>{user && <NotificationCenter user={user} />}<div className="profile-menu-wrap"><button className="topbar-profile-button" type="button" aria-label="Open user menu" aria-expanded={profileOpen} onClick={() => setProfileOpen((open) => !open)}><span className="topbar-avatar">{initials}</span><span className="profile-button-copy"><strong>{user?.name}</strong><small>{user ? roleNames[user.role] : ""}</small></span></button>{profileOpen && <div className="profile-dropdown"><div className="profile-dropdown-identity"><strong>{user?.name}</strong><small>{user?.email}</small></div><label className="profile-mobile-role">Switch demo role<select value={user?.role ?? "storekeeper"} onChange={(event) => switchRole(event.target.value as UserRole)}>{Object.entries(roleNames).map(([role, name]) => <option key={role} value={role}>{name}</option>)}</select></label><button type="button" onClick={leave}><LogOut size={15} /> Sign out</button></div>}</div></div>
+      </header>
+      <main id="main-content" key={pathname} className="route-content" tabIndex={-1}>{children}</main>
+    </div>
+  </div></AuthGuard>;
+}
