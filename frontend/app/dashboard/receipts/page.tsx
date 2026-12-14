@@ -31,7 +31,7 @@ export default function ReceiptsPage() {
     column.display({ id: "purchaseType", header: "Purchase type", cell: ({ row }) => row.original.purchaseType === "petty-cash" ? "Petty cash" : "Normal" }),
   ], [user?.role]);
   return <div className="dashboard-page receipt-list-page">
-    <div className="page-heading"><div><p className="eyebrow-label">Store Management</p><h1>Goods receipts</h1><p>Search and review supplier deliveries, invoices, waybills and serial numbers.</p></div>{user?.role === "storekeeper" && <Link className="button inventory-add-button" href="/dashboard/receipts/new"><Plus size={15} /> Receive goods</Link>}</div>
+    <div className="page-heading"><div><p className="eyebrow-label">Store Management</p><h1>Goods receipts</h1><p></p></div>{user?.role === "storekeeper" && <Link className="button inventory-add-button" href="/dashboard/receipts/new"><Plus size={15} /> Receive goods</Link>}</div>
     <section className="surface receipt-list-surface"><label className="receipt-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search invoice, waybill, receipt or serial number" aria-label="Search goods receipts" /></label>
       <div className="inventory-results-caption">{loading ? "Loading receipts..." : `${filtered.length} ${filtered.length === 1 ? "receipt" : "receipts"}`}</div>
       {error ? <div className="state-message error-state"><AlertTriangle size={18} />Could not load receipts.</div> : loading ? <div className="state-message" role="status">Loading receipts...</div> : <DataTable columns={columns} data={filtered} emptyMessage={search ? "No receipts match that search." : "No goods receipts have been recorded yet."} />}

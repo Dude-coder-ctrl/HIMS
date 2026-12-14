@@ -55,7 +55,7 @@ export default function InventoryListPage() {
   const hasFilters = search !== "" || category !== "all" || status !== "all";
 
   return <div className="dashboard-page inventory-list-page">
-    <div className="page-heading"><div><p className="eyebrow-label">Store Management</p><h1>Inventory</h1><p>Search and review stock levels across university stores.</p></div>{user?.role === "storekeeper" && <Link className="button inventory-add-button" href="/dashboard/inventory/new"><Plus size={16} /> Add item</Link>}</div>
+    <div className="page-heading"><div><p className="eyebrow-label">Store Management</p><h1>Inventory</h1><p></p></div>{user?.role === "storekeeper" && <Link className="button inventory-add-button" href="/dashboard/inventory/new"><Plus size={16} /> Add item</Link>}</div>
     <section className="surface inventory-list-surface">
       <div className="inventory-filterbar">
         <label className="inventory-search"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by code, item or category" aria-label="Search inventory" /></label>
