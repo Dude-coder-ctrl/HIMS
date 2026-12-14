@@ -5,24 +5,19 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ArrowLeft, CalendarDays, Edit3, Package, Printer, Tag } from "lucide-react";
 import { useAuth } from "../../../../components/AuthProvider";
-import { StatusBadge } from "../../../../src/components/ui/StatusBadge";
+import { StockStatusBadges } from "../../../../src/components/ui/StockStatusBadge";
 import { inventoryService } from "../../../../src/lib/inventory-service";
 import { formatCurrency } from "../../../../src/lib/money";
 import { attachments } from "../../../../src/data/mock-data";
 import { demoUsers } from "../../../../src/data/mock-data";
+import { useToast } from "../../../../src/components/ui/ToastProvider";
 
 type ItemRecord = NonNullable<Awaited<ReturnType<typeof inventoryService.getItem>>>;
-
-function statusFor(record: ItemRecord["item"]) {
-  if (record.maximumQuantity !== undefined && record.quantity > record.maximumQuantity) return { text: "Above maximum", tone: "info" as const };
-  if (record.minimumQuantity !== undefined && record.quantity < record.minimumQuantity) return { text: "Below minimum", tone: "danger" as const };
-  if (record.reorderLevel !== undefined && record.quantity <= record.reorderLevel) return { text: "Reorder", tone: "warning" as const };
-  return { text: "OK", tone: "success" as const };
-}
 
 export default function InventoryItemDetailPage() {
   const { itemId } = useParams<{ itemId: string }>();
   const { user } = useAuth();
+  const { showToast } = useToast();
   const [record, setRecord] = useState<ItemRecord | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -40,7 +35,12 @@ export default function InventoryItemDetailPage() {
   if (!record) return <section className="surface placeholder-page"><h1>Item not found</h1><Link href="/dashboard/inventory">Return to inventory</Link></section>;
 
   const { item } = record;
-  const status = statusFor(item);
+  const proposeReversal = async (transactionId: string) => {
+    const reason = window.prompt("Why should this transaction be reversed? Enter at least five characters.");
+    if (!reason || !user) return;
+    try { await inventoryService.proposeTransactionReversal(transactionId, reason, user.id); showToast("Reversal proposal sent to the Head of Stores."); }
+    catch (cause) { showToast(cause instanceof Error ? cause.message : "Could not submit reversal proposal.", "error"); }
+  };
   const ordered = [...record.transactions].sort((a, b) => a.occurredAt.localeCompare(b.occurredAt));
   const tallyRows = ordered.reduce((rows, transaction) => {
       const balance = rows.at(-1)?.balance ?? 0;
@@ -57,9 +57,8 @@ export default function InventoryItemDetailPage() {
     <div className="page-heading"><div><p className="eyebrow-label">{item.categoryName} / {item.sku}</p><h1>{item.name}</h1><p>Item record and posted stock history.</p></div>{user?.role === "storekeeper" && <Link className="button inventory-add-button" href={`/dashboard/inventory/${item.id}/edit`}><Edit3 size={15} /> Edit item details</Link>}</div>
 
     <section className="item-detail-summary">
-      <article className="detail-metric"><span>Current balance</span><strong>{item.quantity} <small>{item.unit}</small></strong><StatusBadge tone={status.tone}>{status.text}</StatusBadge></article>
-      <article className="detail-metric"><span>Stock value</span><strong>{formatCurrency(item.stockValue)}</strong><small>Derived from posted transactions</small></article>
-      <article className="detail-metric"><span>Current unit cost</span><strong>{formatCurrency(item.unitValue)}</strong><small>Latest catalog cost</small></article>
+      <article className="detail-metric"><span>Current balance</span><strong>{item.quantity} <small>{item.unit}</small></strong><StockStatusBadges item={item} /></article>
+      {user?.role === "director-finance" && <><article className="detail-metric"><span>Stock value</span><strong>{formatCurrency(item.stockValue)}</strong><small>Derived from posted transactions</small></article><article className="detail-metric"><span>Current unit cost</span><strong>{formatCurrency(item.unitValue)}</strong><small>Latest catalog cost</small></article></>}
     </section>
 
     <section className="surface item-properties"><div className="surface-heading"><div><h2>Item information</h2><p>Catalog details and stock controls</p></div></div><dl className="item-property-grid">
@@ -69,7 +68,7 @@ export default function InventoryItemDetailPage() {
 
     <section className="surface item-transactions digital-tally-card"><div className="surface-heading"><div><h2>Digital tally card</h2><p>{item.sku} · {item.name} · {item.unit} · Running balance from posted stock transactions</p></div><button className="button button-secondary tally-print-button" type="button" onClick={() => window.print()}><Printer size={14} /> Print tally card</button></div><p className="tally-print-meta">Period: {dateFrom || "All dates"} to {dateTo || "Current"} · Printed {new Date().toLocaleDateString("en-GB")}</p>
       <div className="tally-filters"><label><span>From</span><input type="date" value={dateFrom} max={dateTo || undefined} onChange={(event) => setDateFrom(event.target.value)} /></label><label><span>To</span><input type="date" value={dateTo} min={dateFrom || undefined} onChange={(event) => setDateTo(event.target.value)} /></label><button type="button" onClick={() => { setDateFrom(""); setDateTo(""); }} disabled={!dateFrom && !dateTo}><CalendarDays size={13} /> Clear dates</button></div>
-      {filteredTallyRows.length ? <div className="table-scroll"><table className="data-table tally-table"><thead><tr><th>Date</th><th>Reference</th><th>Type</th><th>Received</th><th>Issued</th><th>Balance</th><th>Unit cost</th><th>Value</th><th>Officer</th></tr></thead><tbody>{filteredTallyRows.map(({ transaction, received, issued, balance, officer }) => <tr key={transaction.id}><td>{new Date(transaction.occurredAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}</td><td>{transaction.reference}</td><td>{transaction.type === "disposal" ? "Disposal" : transaction.type === "reversal" ? "Reversal" : transaction.type}</td><td>{received ? `${received} ${item.unit}` : "—"}</td><td>{issued ? `${issued} ${item.unit}` : "—"}</td><td><strong>{balance} {item.unit}</strong></td><td>{formatCurrency(transaction.unitValue)}</td><td>{formatCurrency(transaction.quantity * transaction.unitValue)}</td><td>{officer}</td></tr>)}</tbody></table></div> : <div className="state-message">{record.transactions.length ? "No tally entries in this date range." : "No stock transactions recorded."}</div>}
+      {filteredTallyRows.length ? <div className="table-scroll"><table className="data-table tally-table"><thead><tr><th>Date</th><th>Reference</th><th>Type</th><th>Received</th><th>Issued</th><th>Balance</th>{user?.role === "director-finance" && <><th>Unit cost</th><th>Value</th></>}<th>Officer</th>{user?.role === "storekeeper" && <th>Correction</th>}</tr></thead><tbody>{filteredTallyRows.map(({ transaction, received, issued, balance, officer }) => <tr key={transaction.id}><td>{new Date(transaction.occurredAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}</td><td>{transaction.reference}</td><td>{transaction.type === "disposal" ? "Disposal" : transaction.type === "reversal" ? "Reversal" : transaction.type}</td><td>{received ? `${received} ${item.unit}` : "—"}</td><td>{issued ? `${issued} ${item.unit}` : "—"}</td><td><strong>{balance} {item.unit}</strong></td>{user?.role === "director-finance" && <><td>{formatCurrency(transaction.unitValue)}</td><td>{formatCurrency(transaction.quantity * transaction.unitValue)}</td></>}<td>{officer}</td>{user?.role === "storekeeper" && <td>{transaction.type !== "reversal" && <button className="button button-secondary" type="button" onClick={() => void proposeReversal(transaction.id)}>Propose reversal</button>}</td>}</tr>)}</tbody></table></div> : <div className="state-message">{record.transactions.length ? "No tally entries in this date range." : "No stock transactions recorded."}</div>}
       {record.transactions.some((transaction) => transaction.attachmentIds.length > 0) && <div className="item-attachments"><h3><Package size={14} /> Supporting attachments</h3>{record.transactions.flatMap((transaction) => transaction.attachmentIds).map((id) => attachments.find((attachment) => attachment.id === id)).filter((attachment) => attachment !== undefined).map((attachment) => <p key={attachment.id}><Tag size={13} />{attachment.fileName}</p>)}</div>}
     </section>
   </div>;

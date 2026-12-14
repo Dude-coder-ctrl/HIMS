@@ -12,16 +12,15 @@ import type { UserRole } from "../src/types/domain";
 const loginSchema = z.object({
   email: z.string().email("Enter a valid university email address."),
   password: z.string().min(6, "Password must be at least six characters."),
-  role: z.enum(["storekeeper", "department-user", "hod", "finance", "director-finance", "internal-audit"]),
+  role: z.enum(["storekeeper", "department-user", "head-of-stores", "director-finance", "internal-audit"]),
 });
 type LoginValues = z.infer<typeof loginSchema>;
 const roles: { value: UserRole; label: string }[] = [
   { value: "storekeeper", label: "Storekeeper" },
-  { value: "department-user", label: "Department User" },
-  { value: "hod", label: "Head of Department" },
-  { value: "finance", label: "Finance" },
-  { value: "director-finance", label: "Director of Finance" },
-  { value: "internal-audit", label: "Internal Audit" },
+  { value: "department-user", label: "Requesting Unit" },
+  { value: "head-of-stores", label: "Head of Stores" },
+  { value: "director-finance", label: "Finance Director" },
+  { value: "internal-audit", label: "Auditor" },
 ];
 
 export function LoginForm() {

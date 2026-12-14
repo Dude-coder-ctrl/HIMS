@@ -1,8 +1,7 @@
 export type UserRole =
   | "storekeeper"
   | "department-user"
-  | "hod"
-  | "finance"
+  | "head-of-stores"
   | "director-finance"
   | "internal-audit";
 
@@ -12,6 +11,7 @@ export type User = {
   email: string;
   role: UserRole;
   department?: string;
+  active?: boolean;
 };
 
 export type Category = { id: string; name: string; description: string; active: boolean };
@@ -108,10 +108,12 @@ export type Requisition = {
   reviewedBy?: string;
   reviewedAt?: string;
   voucherReferences?: string[];
+  receiptConfirmedAt?: string;
+  receiptConfirmedBy?: string;
 };
 
 export type IssueVoucherLine = { itemId: string; quantity: number; unitValue: number; serialNumbers: string[]; transactionId: string };
-export type IssueVoucher = { id: string; reference: string; requisitionId: string; department: string; receivingOfficer: string; issuedBy: string; issuedAt: string; lines: IssueVoucherLine[] };
+export type IssueVoucher = { id: string; reference: string; requisitionId: string; department: string; receivingOfficer: string; issuedBy: string; issuedAt: string; receivedAt?: string; receivedBy?: string; lines: IssueVoucherLine[] };
 
 export type ReorderRecord = {
   id: string;
@@ -155,8 +157,28 @@ export type Receipt = {
   invoiceNumber?: string;
   waybillNumber?: string;
   purchaseType?: "normal" | "petty-cash";
+  pettyCashAmount?: number;
+  costedAt?: string;
+  budgetDepartment?: string;
   lines?: ReceiptLine[];
   department?: string;
 };
 
 export type InventoryBalance = { itemId: string; quantity: number; value: number };
+
+export type PurchaseRequestStatus = "submitted" | "approved" | "rejected";
+export type PurchaseRequest = {
+  id: string;
+  reference: string;
+  requestedBy: string;
+  purpose: string;
+  budgetDepartment: string;
+  fiscalYear: number;
+  status: PurchaseRequestStatus;
+  createdAt: string;
+  reviewedAt?: string;
+  reviewedBy?: string;
+  lines: { itemId: string; quantity: number; receivedQuantity?: number; costedQuantity?: number; estimatedUnitCost?: number }[];
+};
+
+export type ReversalProposal = { id: string; transactionId: string; reference: string; reason: string; proposedBy: string; proposedAt: string; status: "pending" | "approved" | "rejected"; reviewedBy?: string; reviewedAt?: string };

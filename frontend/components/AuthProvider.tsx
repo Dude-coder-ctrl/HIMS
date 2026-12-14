@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { authService } from "../src/lib/auth-service";
+import { setInventoryServiceRole } from "../src/lib/inventory-service";
 import type { User, UserRole } from "../src/types/domain";
 
 type AuthContextValue = { user: User | null; loading: boolean; signIn: (role: UserRole) => User | null; signOut: () => void; switchRole: (role: UserRole) => User | null };
@@ -15,7 +16,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const timer = window.setTimeout(() => {
       try {
         const value = sessionStorage.getItem(STORAGE_KEY);
-        if (value) setUser(JSON.parse(value) as User);
+        if (value) {
+          const saved = JSON.parse(value) as User;
+          const currentAccount = authService.getDemoUserForRole(saved.role);
+          if (currentAccount) {
+            setUser(currentAccount);
+            setInventoryServiceRole(currentAccount.role, currentAccount.id);
+          } else sessionStorage.removeItem(STORAGE_KEY);
+        }
       } catch {
         sessionStorage.removeItem(STORAGE_KEY);
       } finally {
@@ -26,10 +34,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
   const saveUser = useCallback((role: UserRole) => {
     const next = authService.getDemoUserForRole(role) ?? null;
-    if (next) { sessionStorage.setItem(STORAGE_KEY, JSON.stringify(next)); setUser(next); }
+    if (next) { sessionStorage.setItem(STORAGE_KEY, JSON.stringify(next)); setUser(next); setInventoryServiceRole(next.role, next.id); }
     return next;
   }, []);
-  const signOut = useCallback(() => { sessionStorage.removeItem(STORAGE_KEY); setUser(null); }, []);
+  const signOut = useCallback(() => { sessionStorage.removeItem(STORAGE_KEY); setUser(null); setInventoryServiceRole("storekeeper", "USR-001"); }, []);
   const value = useMemo(() => ({ user, loading, signIn: saveUser, switchRole: saveUser, signOut }), [user, loading, saveUser, signOut]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

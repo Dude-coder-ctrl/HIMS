@@ -1,2 +1,2 @@
-import { ReportsWorkspace } from "../reports/ReportsWorkspace";
-export default function FinanceDashboardPage() { return <ReportsWorkspace mode="finance" />; }
+import { FinanceWorkspace } from "./FinanceWorkspace";
+export default function FinanceDashboardPage() { return <FinanceWorkspace />; }

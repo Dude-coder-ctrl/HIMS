@@ -5,11 +5,11 @@ import { useAuth } from "../../../components/AuthProvider";
 import type { UserRole } from "../../../src/types/domain";
 
 const sections: Record<string, { title: string; roles: UserRole[] }> = {
-  inventory: { title: "Inventory", roles: ["storekeeper", "department-user", "hod", "finance", "director-finance", "internal-audit"] },
+  inventory: { title: "Inventory", roles: ["storekeeper", "department-user", "head-of-stores", "director-finance", "internal-audit"] },
   transactions: { title: "Store transactions", roles: ["storekeeper"] },
-  requisitions: { title: "Requisitions", roles: ["department-user", "hod"] },
-  reports: { title: "Reports", roles: ["finance", "director-finance"] },
-  finance: { title: "Finance", roles: ["finance", "director-finance"] },
+  requisitions: { title: "Requisitions", roles: ["department-user"] },
+  reports: { title: "Reports", roles: ["director-finance"] },
+  finance: { title: "Finance", roles: ["director-finance"] },
   audit: { title: "Audit trail", roles: ["internal-audit"] },
 };
 

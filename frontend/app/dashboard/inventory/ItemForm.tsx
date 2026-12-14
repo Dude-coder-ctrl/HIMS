@@ -8,7 +8,6 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { useAuth } from "../../../components/AuthProvider";
 import { inventoryService } from "../../../src/lib/inventory-service";
-import { formatCurrency } from "../../../src/lib/money";
 import { useToast } from "../../../src/components/ui/ToastProvider";
 import { Modal } from "../../../src/components/ui/Modal";
 import type { ItemListRecord } from "../../../src/lib/inventory-service";
@@ -20,7 +19,6 @@ const itemSchema = z.object({
   categoryId: z.string().min(1, "Choose a category."),
   unit: z.string().trim().min(1, "Enter a unit of measure."),
   openingQuantity: z.number().int("Use a whole number.").nonnegative("Opening quantity cannot be negative."),
-  unitValue: z.number().nonnegative("Unit cost cannot be negative."),
   minimumQuantity: optionalQuantity,
   reorderLevel: optionalQuantity,
   maximumQuantity: optionalQuantity,
@@ -34,7 +32,7 @@ const itemSchema = z.object({
 type ItemFormValues = z.infer<typeof itemSchema>;
 const categorySchema = z.object({ name: z.string().trim().min(2, "Enter a category name."), description: z.string().trim().min(3, "Add a short description.") });
 
-function numberRegistration(register: ReturnType<typeof useForm<ItemFormValues>>["register"], name: "openingQuantity" | "unitValue" | "minimumQuantity" | "reorderLevel" | "maximumQuantity" | "leadTimeDays") {
+function numberRegistration(register: ReturnType<typeof useForm<ItemFormValues>>["register"], name: "openingQuantity" | "minimumQuantity" | "reorderLevel" | "maximumQuantity" | "leadTimeDays") {
   return register(name, { setValueAs: (value) => value === "" ? undefined : Number(value) });
 }
 
@@ -48,7 +46,7 @@ export function ItemForm({ itemId }: { itemId?: string }) {
   const [categoryOpen, setCategoryOpen] = useState(false);
   const [savingCategory, setSavingCategory] = useState(false);
   const editing = Boolean(itemId);
-  const form = useForm<ItemFormValues>({ resolver: zodResolver(itemSchema), defaultValues: { sku: "", name: "", categoryId: "", unit: "each", openingQuantity: 0, unitValue: 0, tracksSerialNumbers: false } });
+  const form = useForm<ItemFormValues>({ resolver: zodResolver(itemSchema), defaultValues: { sku: "", name: "", categoryId: "", unit: "each", openingQuantity: 0, tracksSerialNumbers: false } });
   const categoryForm = useForm<z.infer<typeof categorySchema>>({ resolver: zodResolver(categorySchema), defaultValues: { name: "", description: "" } });
 
   useEffect(() => {
@@ -58,7 +56,7 @@ export function ItemForm({ itemId }: { itemId?: string }) {
       setCategories(catalog.categories);
       if (itemId && record) {
         setItem(record.item);
-        form.reset({ sku: record.item.sku, name: record.item.name, categoryId: record.item.categoryId, unit: record.item.unit, openingQuantity: record.item.quantity, unitValue: record.item.unitValue, minimumQuantity: record.item.minimumQuantity, reorderLevel: record.item.reorderLevel, maximumQuantity: record.item.maximumQuantity, leadTimeDays: record.item.leadTimeDays, tracksSerialNumbers: record.item.tracksSerialNumbers ?? false });
+        form.reset({ sku: record.item.sku, name: record.item.name, categoryId: record.item.categoryId, unit: record.item.unit, openingQuantity: record.item.quantity, minimumQuantity: record.item.minimumQuantity, reorderLevel: record.item.reorderLevel, maximumQuantity: record.item.maximumQuantity, leadTimeDays: record.item.leadTimeDays, tracksSerialNumbers: record.item.tracksSerialNumbers ?? false });
       }
       setLoading(false);
     }).catch(() => { if (active) { setLoading(false); showToast("Could not load item form data.", "error"); } });
@@ -72,7 +70,7 @@ export function ItemForm({ itemId }: { itemId?: string }) {
         void _openingQuantity;
         await inventoryService.updateItem(itemId, fields, user?.id ?? "");
       }
-      else await inventoryService.createItem(values, user?.id ?? "USR-001");
+      else await inventoryService.createItem({ ...values, unitValue: 0 }, user?.id ?? "USR-001");
       showToast(editing ? "Item details updated." : "Item created and opening stock recorded.");
       router.push(itemId ? `/dashboard/inventory/${itemId}` : "/dashboard/inventory");
     } catch (error) {
@@ -112,10 +110,9 @@ export function ItemForm({ itemId }: { itemId?: string }) {
         </div>
       </div>
 
-      <div className="item-form-section"><h2>Stock and cost</h2><p>Opening stock is recorded as a posted receipt; later changes require transactions.</p>
+      <div className="item-form-section"><h2>Opening stock</h2><p>Record the opening quantity. The Finance Director enters its unit cost separately.</p>
         <div className="item-form-grid">
           <div className="form-field"><label htmlFor="opening-quantity">{editing ? "Current quantity (read only)" : "Opening quantity"}</label><input id="opening-quantity" type="number" min="0" step="1" readOnly={editing} {...numberRegistration(form.register, "openingQuantity")} />{field("openingQuantity", errors.openingQuantity?.message)}{editing && <small>To change stock, record a receipt or issue transaction.</small>}</div>
-          <div className="form-field"><label htmlFor="unit-cost">Unit cost (GH₵)</label><input id="unit-cost" type="number" min="0" step="0.01" {...numberRegistration(form.register, "unitValue")} />{field("unitValue", errors.unitValue?.message)}{editing && item && <small>Current stock value: {formatCurrency(item.stockValue)}</small>}</div>
         </div>
       </div>
 

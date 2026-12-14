@@ -1,13 +1,14 @@
-import type { Attachment, BoardSurveyRecord, Category, Item, Receipt, ReorderRecord, Requisition, Transaction, User } from "../types/domain";
+import type { Attachment, BoardSurveyRecord, Category, Item, PurchaseRequest, Receipt, ReorderRecord, Requisition, ReversalProposal, Transaction, User } from "../types/domain";
 
-export const demoUsers: User[] = [
+export let demoUsers: User[] = [
   { id: "USR-001", name: "Ama Mensah", email: "ama.mensah@htu.edu.gh", role: "storekeeper" },
   { id: "USR-002", name: "Kofi Asare", email: "kofi.asare@htu.edu.gh", role: "department-user", department: "Computer Science" },
-  { id: "USR-003", name: "Esi Owusu", email: "esi.owusu@htu.edu.gh", role: "hod", department: "Computer Science" },
-  { id: "USR-004", name: "Finance Officer", email: "finance@htu.edu.gh", role: "finance" },
+  { id: "USR-003", name: "Esi Owusu", email: "esi.owusu@htu.edu.gh", role: "head-of-stores" },
   { id: "USR-005", name: "Director of Finance", email: "director.finance@htu.edu.gh", role: "director-finance" },
   { id: "USR-006", name: "Internal Audit", email: "audit@htu.edu.gh", role: "internal-audit" },
 ];
+
+export function replaceDemoUsers(users: User[]) { demoUsers = users; }
 
 export const categories: Category[] = [
   { id: "CAT-001", name: "Stationery", description: "Everyday office and classroom supplies", active: true },
@@ -16,7 +17,7 @@ export const categories: Category[] = [
 ];
 
 export const attachments: Attachment[] = [
-  { id: "ATT-001", fileName: "delivery-note-104.pdf", mimeType: "application/pdf", sizeBytes: 183204, uploadedAt: "2026-12-08T09:20:00Z" },
+  { id: "ATT-001", fileName: "delivery-note-104.pdf", mimeType: "application/pdf", sizeBytes: 183204, documentType: "waybill", uploadedAt: "2026-12-08T09:20:00Z" },
   { id: "ATT-002", fileName: "classroom-request.pdf", mimeType: "application/pdf", sizeBytes: 94016, uploadedAt: "2026-12-10T13:05:00Z" },
   { id: "ATT-003", fileName: "survey-condition-report.pdf", mimeType: "application/pdf", sizeBytes: 122880, documentType: "survey-supporting", uploadedAt: "2026-12-11T14:00:00Z" },
 ];
@@ -55,8 +56,16 @@ export const requisitions: Requisition[] = [
 ];
 
 export const receipts: Receipt[] = [
-  { id: "RCT-001", reference: "GRN-2026-041", supplier: "Accra Office Supplies Ltd.", purchaseOrder: "PO-2026-077", transactionId: "TXN-001", receivedAt: "2026-12-08T09:20:00Z", invoiceNumber: "INV-HTU-104", waybillNumber: "WB-104", purchaseType: "normal", lines: [{ itemId: "ITM-001", quantity: 180, unitCost: 72, value: 12960, serialNumbers: [] }], attachments: [attachments[0]] },
-  { id: "RCT-002", reference: "GRN-2026-044", supplier: "Campus Learning Supplies", transactionId: "TXN-003", receivedAt: "2026-12-08T09:20:00Z", invoiceNumber: "CLS-8807", purchaseType: "petty-cash", lines: [{ itemId: "ITM-002", quantity: 55, unitCost: 48, value: 2640, serialNumbers: [] }], attachments: [attachments[0]] },
+  { id: "RCT-001", reference: "GRN-2026-041", supplier: "Accra Office Supplies Ltd.", purchaseOrder: "PO-2026-077", transactionId: "TXN-001", receivedAt: "2026-12-08T09:20:00Z", invoiceNumber: "INV-HTU-104", waybillNumber: "WB-104", purchaseType: "normal", costedAt: "2026-12-08T10:00:00Z", lines: [{ itemId: "ITM-001", quantity: 180, unitCost: 72, value: 12960, serialNumbers: [] }], attachments: [attachments[0]] },
+  { id: "RCT-002", reference: "GRN-2026-044", supplier: "Campus Learning Supplies", transactionId: "TXN-003", receivedAt: "2026-12-08T09:20:00Z", invoiceNumber: "CLS-8807", purchaseType: "petty-cash", pettyCashAmount: 2640, costedAt: "2026-12-08T10:00:00Z", lines: [{ itemId: "ITM-002", quantity: 55, unitCost: 0, value: 0, serialNumbers: [] }], attachments: [attachments[0]] },
+];
+
+export const purchaseRequests: PurchaseRequest[] = [
+  { id: "PUR-001", reference: "PR-2026-001", requestedBy: "USR-003", purpose: "Restock copier paper", budgetDepartment: "General Stores", fiscalYear: 2026, status: "approved", createdAt: "2026-12-10T10:00:00Z", reviewedAt: "2026-12-10T11:00:00Z", reviewedBy: "USR-005", lines: [{ itemId: "ITM-001", quantity: 12, receivedQuantity: 0, costedQuantity: 0, estimatedUnitCost: 70 }] },
+];
+
+export const reversalProposals: ReversalProposal[] = [
+  { id: "RVP-001", transactionId: "TXN-014", reference: "ISS-2026-121", reason: "Duplicate issue record entered in error.", proposedBy: "USR-001", proposedAt: "2026-12-12T10:00:00Z", status: "pending" },
 ];
 
 export const reorders: ReorderRecord[] = [
@@ -66,5 +75,5 @@ export const reorders: ReorderRecord[] = [
 
 export const boardSurveys: BoardSurveyRecord[] = [
   { id: "BSV-001", reference: "BOS-2026-001", itemId: "ITM-003", quantity: 2, unitValue: 95, value: 190, reason: "Protective coatings have cracked and no longer provide a safe seal.", condition: "unserviceable", serialNumbers: [], status: "recorded", recordedAt: "2026-12-11T14:00:00Z", recordedBy: "USR-001", attachmentIds: ["ATT-003"], statusHistory: [{ status: "recorded", changedAt: "2026-12-11T14:00:00Z", changedBy: "USR-001" }] },
-  { id: "BSV-002", reference: "BOS-2026-002", itemId: "ITM-004", quantity: 1, unitValue: 130, value: 130, reason: "Damaged hinge; awaiting the Head of Department inspection.", condition: "damaged", serialNumbers: [], status: "under-review", recordedAt: "2026-12-09T10:00:00Z", recordedBy: "USR-001", reviewedAt: "2026-12-10T10:30:00Z", reviewedBy: "USR-001", attachmentIds: [], statusHistory: [{ status: "recorded", changedAt: "2026-12-09T10:00:00Z", changedBy: "USR-001" }, { status: "under-review", changedAt: "2026-12-10T10:30:00Z", changedBy: "USR-001" }] },
+  { id: "BSV-002", reference: "BOS-2026-002", itemId: "ITM-004", quantity: 1, unitValue: 130, value: 130, reason: "Damaged hinge; awaiting the Head of Stores inspection.", condition: "damaged", serialNumbers: [], status: "under-review", recordedAt: "2026-12-09T10:00:00Z", recordedBy: "USR-001", reviewedAt: "2026-12-10T10:30:00Z", reviewedBy: "USR-001", attachmentIds: [], statusHistory: [{ status: "recorded", changedAt: "2026-12-09T10:00:00Z", changedBy: "USR-001" }, { status: "under-review", changedAt: "2026-12-10T10:30:00Z", changedBy: "USR-001" }] },
 ];

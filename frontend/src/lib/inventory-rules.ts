@@ -4,35 +4,51 @@ export type InventoryAction =
   | "category:create"
   | "item:create"
   | "item:update"
+  | "purchase-request:create"
   | "receipt:create"
   | "requisition:create"
   | "requisition:submit"
   | "requisition:review"
   | "requisition:issue"
+  | "requisition:confirm-receipt"
   | "reorder:create"
   | "reorder:deliver"
   | "survey:create"
   | "survey:review"
   | "survey:approve-disposal"
   | "survey:dispose"
-  | "transaction:reverse";
+  | "transaction:reverse"
+  | "costing:reverse";
+
+export type StockStatus = "Out of Stock" | "Critical Low" | "Low Stock" | "Overstocked" | "In Stock";
+
+export function getStockStatus(item: { quantity: number; minimumQuantity?: number; reorderLevel?: number; maximumQuantity?: number }): StockStatus {
+  if (item.quantity === 0) return "Out of Stock";
+  if (item.minimumQuantity !== undefined && item.quantity < item.minimumQuantity) return "Critical Low";
+  if (item.reorderLevel !== undefined && item.quantity <= item.reorderLevel) return "Low Stock";
+  if (item.maximumQuantity !== undefined && item.quantity > item.maximumQuantity) return "Overstocked";
+  return "In Stock";
+}
 
 const permissionMap: Record<InventoryAction, UserRole[]> = {
   "category:create": ["storekeeper"],
   "item:create": ["storekeeper"],
   "item:update": ["storekeeper"],
+  "purchase-request:create": ["head-of-stores"],
   "receipt:create": ["storekeeper"],
   "requisition:create": ["department-user"],
   "requisition:submit": ["department-user"],
-  "requisition:review": ["hod"],
+  "requisition:review": ["head-of-stores"],
   "requisition:issue": ["storekeeper"],
+  "requisition:confirm-receipt": ["department-user"],
   "reorder:create": ["storekeeper"],
   "reorder:deliver": ["storekeeper"],
   "survey:create": ["storekeeper"],
   "survey:review": ["storekeeper"],
-  "survey:approve-disposal": ["hod"],
+  "survey:approve-disposal": ["head-of-stores"],
   "survey:dispose": ["storekeeper"],
   "transaction:reverse": ["storekeeper"],
+  "costing:reverse": ["director-finance"],
 };
 
 export function canPerform(role: UserRole | undefined, action: InventoryAction): boolean {
@@ -40,7 +56,9 @@ export function canPerform(role: UserRole | undefined, action: InventoryAction):
 }
 
 export function canReviewDepartment(role: UserRole | undefined, reviewerDepartment: string | undefined, requestDepartment: string): boolean {
-  return canPerform(role, "requisition:review") && (!reviewerDepartment || reviewerDepartment === requestDepartment);
+  void reviewerDepartment;
+  void requestDepartment;
+  return canPerform(role, "requisition:review");
 }
 
 export function calculateBalance(transactions: Transaction[], itemId: string) {

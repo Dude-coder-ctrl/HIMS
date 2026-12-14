@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint --ignore-pattern .test-dist/**",
-    "test": "tsc --target ES2022 --module commonjs --moduleResolution node --esModuleInterop --skipLibCheck --types node --outDir .test-dist tests/inventory-rules.test.ts && node --test .test-dist/tests/inventory-rules.test.js"
+    "test": "tsc --target ES2022 --module commonjs --moduleResolution node --esModuleInterop --skipLibCheck --types node --outDir .test-dist tests/inventory-rules.test.ts tests/inventory-workflows.test.ts && node --test .test-dist/tests/inventory-rules.test.js .test-dist/tests/inventory-workflows.test.js"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.14",

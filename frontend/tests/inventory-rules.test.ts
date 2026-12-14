@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { calculateBalance, canPerform, canReviewDepartment } from "../src/lib/inventory-rules";
+import { calculateBalance, canPerform, canReviewDepartment, getStockStatus } from "../src/lib/inventory-rules";
 import type { Transaction, UserRole } from "../src/types/domain";
 
 const movement = (overrides: Partial<Transaction>): Transaction => ({
@@ -25,8 +25,8 @@ test("reversal removes the original transaction's quantity and value", () => {
   assert.deepEqual(calculateBalance([original, reversal], "item-1"), { itemId: "item-1", quantity: 0, value: 0 });
 });
 
-test("finance and audit roles have read access only", () => {
-  const readOnlyRoles: UserRole[] = ["finance", "director-finance", "internal-audit"];
+test("finance and audit roles cannot perform operational stock writes", () => {
+  const readOnlyRoles: UserRole[] = ["director-finance", "internal-audit"];
   const writeActions = ["item:create", "receipt:create", "requisition:issue", "survey:dispose", "transaction:reverse"] as const;
   for (const role of readOnlyRoles) for (const action of writeActions) assert.equal(canPerform(role, action), false, `${role} must not perform ${action}`);
 });
@@ -34,13 +34,35 @@ test("finance and audit roles have read access only", () => {
 test("operational roles can perform their assigned actions only", () => {
   assert.equal(canPerform("storekeeper", "receipt:create"), true);
   assert.equal(canPerform("department-user", "requisition:create"), true);
-  assert.equal(canPerform("hod", "requisition:review"), true);
+  assert.equal(canPerform("head-of-stores", "requisition:review"), true);
   assert.equal(canPerform("department-user", "requisition:review"), false);
   assert.equal(canPerform(undefined, "item:create"), false);
 });
 
-test("department approval permission is scoped to the reviewer's department", () => {
-  assert.equal(canReviewDepartment("hod", "Computer Science", "Computer Science"), true);
-  assert.equal(canReviewDepartment("hod", "Computer Science", "Business Administration"), false);
-  assert.equal(canReviewDepartment("finance", "Computer Science", "Computer Science"), false);
+test("Head of Stores approval permission applies across requesting departments", () => {
+  assert.equal(canReviewDepartment("head-of-stores", "Computer Science", "Computer Science"), true);
+  assert.equal(canReviewDepartment("head-of-stores", "Computer Science", "Business Administration"), true);
+  assert.equal(canReviewDepartment("director-finance", "Computer Science", "Computer Science"), false);
+});
+
+test("five-role permission matrix separates requesting, store, approval and finance work", () => {
+  assert.equal(canPerform("department-user", "requisition:create"), true);
+  assert.equal(canPerform("department-user", "requisition:confirm-receipt"), true);
+  assert.equal(canPerform("department-user", "requisition:review"), false);
+  assert.equal(canPerform("head-of-stores", "requisition:review"), true);
+  assert.equal(canPerform("head-of-stores", "purchase-request:create"), true);
+  assert.equal(canPerform("head-of-stores", "transaction:reverse"), false);
+  assert.equal(canPerform("storekeeper", "receipt:create"), true);
+  assert.equal(canPerform("storekeeper", "requisition:issue"), true);
+  assert.equal(canPerform("director-finance", "costing:reverse"), true);
+  assert.equal(canPerform("internal-audit", "costing:reverse"), false);
+  assert.equal(canPerform("internal-audit", "receipt:create"), false);
+});
+
+test("stock status priority respects zero stock and skips unset thresholds", () => {
+  assert.equal(getStockStatus({ quantity: 0, minimumQuantity: 5, reorderLevel: 10, maximumQuantity: 20 }), "Out of Stock");
+  assert.equal(getStockStatus({ quantity: 4, minimumQuantity: 5, reorderLevel: 10, maximumQuantity: 20 }), "Critical Low");
+  assert.equal(getStockStatus({ quantity: 8, minimumQuantity: 5, reorderLevel: 10, maximumQuantity: 20 }), "Low Stock");
+  assert.equal(getStockStatus({ quantity: 21, maximumQuantity: 20 }), "Overstocked");
+  assert.equal(getStockStatus({ quantity: 1 }), "In Stock");
 });

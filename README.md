@@ -1,6 +1,6 @@
 ﻿# HIMS frontend
 
-HO Technical University Stores and Inventory Management System. This phase is a frontend-only Next.js 16 app with TypeScript. It uses browser demo authentication and a typed, in-memory inventory service. The `backend/` directory is intentionally empty.
+HO Technical University Stores and Inventory Management System. This phase is a frontend-only Next.js 16 app with TypeScript. It uses browser demo authentication and a typed, in-memory inventory service. The `backend/` directory is intentionally empty. The interface implements five roles: Finance Director, Auditor (Internal Audit), Head of Stores, Storekeeper, and Requesting Unit (Department User). The separate Head of Department and general Finance roles have been removed.
 
 ## Run the app
 
@@ -50,9 +50,9 @@ Screens import `inventoryService` from `frontend/src/lib/inventory-service.ts`; 
 
 Types live in `frontend/src/types/domain.ts`.
 
-- `User`: `{ id, name, email, role, department? }`; roles are `storekeeper`, `department-user`, `hod`, `finance`, `director-finance`, `internal-audit`.
+- `User`: `{ id, name, email, role, department? }`; roles are `storekeeper`, `department-user`, `head-of-stores`, `director-finance`, and `internal-audit`.
 - `Category`: `{ id, name, description, active }`.
-- `Item`: `{ id, sku, name, categoryId, unit, unitValue, createdAt, minimumQuantity?, reorderLevel?, maximumQuantity?, leadTimeDays?, tracksSerialNumbers? }`. The item stores catalog defaults and thresholds, not its live balance.
+- `Item`: `{ id, sku, name, categoryId, unit, unitValue, createdAt, minimumQuantity?, reorderLevel?, maximumQuantity?, leadTimeDays?, tracksSerialNumbers? }`. The item stores catalog defaults and thresholds, not its live balance. The service returns cost fields only to the Finance Director.
 - `Transaction`: `{ id, reference, type, status, itemId, quantity, unitValue, occurredAt, postedBy, attachmentIds, ... }`. Type is receipt, issue, disposal, return, adjustment, or reversal. Posted records are immutable; corrections append a reversal with a reason.
 - `InventoryBalance`: `{ itemId, quantity, value }`. Both fields are calculated from posted transactions, including reversal entries. Do not accept a balance update endpoint or write quantity/value onto `Item`.
 - `Receipt` / `ReceiptLine`: receipt header includes supplier, received date, invoice/waybill references, purchase type, attachments, optional department, and lines. Each line has `{ itemId, quantity, unitCost, value, serialNumbers }`; value is `quantity * unitCost`.
@@ -76,11 +76,11 @@ Types live in `frontend/src/types/domain.ts`.
 | `getIssueQueue()` | none | approved or partly issued `RequisitionView[]` |
 | `getRequisition(requisitionId)` | request ID | enriched `RequisitionView` or `null` |
 | `getIssueVoucher(voucherId)` / `getIssueVoucherReference(reference)` | voucher ID/reference | voucher with linked request reference (by ID) or `null` |
-| `getIssueVouchersForRequisition(requisitionId)` | request ID | `{ id, reference, issuedAt }[]` |
+| `getIssueVouchersForRequisition(requisitionId)` | request ID | `{ id, reference, issuedAt, receivedAt? }[]`; Requesting Unit sees only its own vouchers |
 | `getReorders()` | none | `ReorderView[]`, including expected/actual days and overdue flag |
 | `getBoardSurveys()` / `getBoardSurvey(surveyId)` | optional survey ID | enriched `BoardSurveyView[]` or one view / `null` |
 | `getDashboardSnapshot()` | none | item summaries, recent posted transactions, category valuation, open request count |
-| `getReportsSnapshot()` | none | one snapshot containing items, receipts, requisitions, transactions, reorders, surveys, activities, and audit documents |
+| `getReportsSnapshot()` | none | finance/audit snapshot containing items, receipts, requisitions, transactions, reorders, surveys, activities, documents, and Finance Director budget rows |
 | `getNotifications(userId, role)` | actor ID and role | role-filtered `InAppNotification[]` |
 
 ### Write operations and validation
@@ -88,20 +88,29 @@ Types live in `frontend/src/types/domain.ts`.
 | Operation | Payload / actor | Behavior |
 | --- | --- | --- |
 | `createCategory({ name, description }, actorId)` | category fields | Storekeeper only; rejects duplicate names |
-| `createItem(NewItemInput, actorId)` | catalog fields plus `openingQuantity` | Storekeeper only; creates an item and, if quantity is positive, a posted opening receipt transaction |
+| `createItem(NewItemInput, actorId)` | catalog fields plus `openingQuantity` | Storekeeper only; creates an item and, if quantity is positive, a zero-valued opening receipt transaction. Finance Director enters its unit cost separately. |
 | `updateItem(itemId, ItemInput, actorId)` | catalog fields | Storekeeper only; cannot change existing stock quantity/value |
-| `createReceipt(ReceiptInput, actorId)` | supplier/date/references/type/lines/files and optional immediate department issue | Storekeeper only; invoice or waybill required; validates quantities, cost, and required unique serials; posts receipt transaction(s) and stores attachment metadata |
+| `createReceipt(ReceiptInput, actorId)` | supplier/date/references/type/lines/files and optional immediate department issue | Storekeeper only; requires an invoice or waybill number and uploaded document. Normal purchases must reference an approved purchase request; petty cash records quantities and budget department only. Stock quantity posts immediately with zero value while awaiting Finance Director costing. |
 | `createRequisition({ requesterId, department, purpose, lines, status })` | request header and `{ itemId, quantity }[]` | Department User only; validates unique lines and positive whole quantities; estimates use current item unit value |
 | `submitDraftRequisition(requisitionId, requesterId)` | request and owner | Department User only; only the owner's draft can be submitted |
-| `reviewRequisition(requisitionId, { decision, approvedQuantities?, reason? }, reviewerId)` | approve/reject decision | Head of Department only; department-scoped; quantities cannot exceed requested; rejection requires a reason |
+| `reviewRequisition(requisitionId, { decision, approvedQuantities?, reason? }, reviewerId)` | approve/reject decision | Head of Stores only; quantities cannot exceed requested; rejection requires a reason |
 | `issueRequisition(requisitionId, lineInputs, receivingOfficer, issuerId)` | per-line quantity/serials | Storekeeper only; checks approved remainder and current balance, then posts issue transactions and a printable voucher |
 | `createReorderRequest({ itemId, quantity, requestedAt }, actorId)` / `markReorderDelivered(reorderId, date, actorId)` | reorder data | Storekeeper only; delivery cannot predate request or be recorded twice |
 | `createBoardSurvey(payload, actorId)` | item, quantity, reason, condition, serials and files | Storekeeper only; checks available balance and serials, records current book value |
-| `transitionBoardSurvey(surveyId, nextStatus, actorId, role)` | lifecycle transition | Storekeeper records/marks under review/disposes; Head of Department approves disposal; disposal posts a transaction |
-| `reversePostedTransaction(transactionId, reason, actorId)` | transaction and reason | Storekeeper only; only a posted non-reversal transaction can be reversed; appends a linked reversal and never edits/deletes the original |
+| `transitionBoardSurvey(surveyId, nextStatus, actorId, role)` | lifecycle transition | Storekeeper records/marks under review/disposes; Head of Stores approves disposal; disposal posts a transaction |
+| `proposeTransactionReversal(transactionId, reason, actorId)` / `reviewReversalProposal(proposalId, decision, reviewerId)` | transaction, reason and approval | Storekeeper proposes; Head of Stores approves or rejects. Approval appends a linked reversal and never edits/deletes the original. |
+| `confirmIssueVoucherReceipt(voucherId, requesterId)` | issued voucher and owner | Requesting Unit only; confirms its own full or partial issue voucher; duplicate and cross-unit confirmations are rejected |
+| `recordReceiptCosts(receiptId, unitCosts, actorId)` / `recordOpeningStockCost(itemId, unitCost, actorId)` | unit costs | Finance Director only; records each cost once without changing quantities |
+| `recordPettyCashAmount(receiptId, amount, actorId)` | petty cash amount | Finance Director only; records the amount for a Storekeeper-entered petty cash receipt |
+| `reverseCostingEntry(receiptId, reason, actorId)` / `reverseOpeningStockCost(itemId, reason, actorId)` | cost record and reason | Finance Director only; appends an activity event and clears the cost entry so a corrected entry can be recorded |
+| `createPurchaseRequest({ requestedBy, purpose, budgetDepartment, lines })` | budget department and requested quantities | Head of Stores only; contains no money values |
+| `reviewPurchaseRequest(requestId, { decision, estimatedUnitCosts }, actorId)` | estimate for every line | Finance Director only; approval is rejected if the estimate exceeds the budget balance after spending and approved commitments |
+| `getBudgetOverview()` / `setBudgetAllocation(...)` / `getUserAccounts()` / `createUserAccount(...)` / `setUserAccountActive(...)` | budget and account fields | Finance Director only; budget balance includes approved purchase commitments |
 | `markNotificationRead(notificationId)` | notification ID | Marks a demo notification as read |
 
-The UI hides controls by role, while the service repeats write permission checks. The client-side role check is only a demo guard, not a security boundary. The API must enforce every permission and department scope server-side.
+The UI hides controls by role, while the service repeats write permission checks and filters financial fields and invoice files from non-Finance-Director responses. The client-side role check is only a demo guard, not a security boundary. **The backend must enforce all role permissions and the full money and invoice access policy on every API response and document download.** Do not rely on hidden UI or client-side response filtering for security.
+
+Normal receiving follows an approved purchase request, records quantities and required document metadata, and shows **Awaiting costing** until the Finance Director records unit costs. Petty cash receiving records quantities and the budget department; the Finance Director records its amount. Receipt and opening-stock costs can be reversed only by the Finance Director with a reason. Storekeepers propose stock reversals, the Head of Stores approves them, and Requesting Units confirm each issue voucher they receive. Report CSV generation removes money columns for every role other than the Finance Director; Auditor report print views show quantities only.
 
 ## Accessibility and responsive behavior
 
