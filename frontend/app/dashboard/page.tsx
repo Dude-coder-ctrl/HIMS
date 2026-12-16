@@ -1,26 +1,24 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, ArrowDownToLine, Boxes, ClipboardCheck, FileBarChart, PackageCheck, RotateCcw, Wallet } from "lucide-react";
+import { AlertTriangle, ArrowDownToLine, Boxes, ClipboardCheck, FileBarChart, PackageCheck, RotateCcw } from "lucide-react";
 import { useAuth } from "../../components/AuthProvider";
 import { StatusBadge } from "../../src/components/ui/StatusBadge";
 import { StockStatusBadges } from "../../src/components/ui/StockStatusBadge";
 import { getStockStatus } from "../../src/lib/inventory-rules";
-import { inventoryService, type DashboardSnapshot, type ReportsSnapshot, type ReceiptListRecord, type ReorderView, type RequisitionView } from "../../src/lib/inventory-service";
+import { inventoryService, type DashboardAnalyticsSnapshot, type OperationalDashboardAnalyticsSnapshot, type DashboardSnapshot, type ReportsSnapshot, type ReceiptListRecord, type ReorderView, type RequisitionView } from "../../src/lib/inventory-service";
 import { formatCurrency } from "../../src/lib/money";
 import { buildRoleSafeCsv } from "../../src/lib/csv-export";
-import type { PurchaseRequest, UserRole } from "../../src/types/domain";
-
-type BudgetRow = { department: string; fiscalYear: number; allocated: number; spent: number; remaining: number; utilization: number };
-type PurchaseRequestView = Omit<PurchaseRequest, "lines"> & { lines: (PurchaseRequest["lines"][number] & { itemName: string; unit: string })[]; totalEstimate?: number };
+import type { UserRole } from "../../src/types/domain";
+import { DirectorDashboardAnalytics } from "./finance/DirectorDashboardAnalytics";
 type ReversalView = Awaited<ReturnType<typeof inventoryService.getReversalProposals>>[number];
 
 const roleTitle: Record<UserRole, string> = {
   "director-finance": "Finance Director dashboard",
   "internal-audit": "Auditor dashboard",
   "head-of-stores": "Head of Stores dashboard",
-  storekeeper: "Storekeeper dashboard",
+  "storekeeper": "Storekeeper dashboard",
   "department-user": "Requesting Unit dashboard",
 };
 
@@ -40,13 +38,13 @@ export default function DashboardPage() {
   const { user } = useAuth();
   const [stock, setStock] = useState<DashboardSnapshot | null>(null);
   const [reports, setReports] = useState<ReportsSnapshot | null>(null);
+  const [analytics, setAnalytics] = useState<DashboardAnalyticsSnapshot | null>(null);
+  const [operationalAnalytics, setOperationalAnalytics] = useState<OperationalDashboardAnalyticsSnapshot | null>(null);
   const [receipts, setReceipts] = useState<ReceiptListRecord[]>([]);
-  const [budgets, setBudgets] = useState<BudgetRow[]>([]);
   const [requests, setRequests] = useState<RequisitionView[]>([]);
   const [issues, setIssues] = useState<RequisitionView[]>([]);
   const [reorders, setReorders] = useState<ReorderView[]>([]);
   const [reversals, setReversals] = useState<ReversalView[]>([]);
-  const [purchaseRequests, setPurchaseRequests] = useState<PurchaseRequestView[]>([]);
   const [myRequests, setMyRequests] = useState<RequisitionView[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -62,24 +60,24 @@ export default function DashboardPage() {
         switch (user.role) {
           case "director-finance":
             await Promise.all([
-              safe(inventoryService.getReportsSnapshot(), setReports),
-              safe(inventoryService.getBudgetOverview(), setBudgets),
-              safe(inventoryService.getPurchaseRequests(), setPurchaseRequests),
+              safe(inventoryService.getDashboardAnalyticsSnapshot(), setAnalytics),
             ]);
             break;
           case "internal-audit":
-            await safe(inventoryService.getReportsSnapshot(), setReports);
+            await Promise.all([safe(inventoryService.getReportsSnapshot(), setReports), safe(inventoryService.getOperationalDashboardAnalyticsSnapshot(), setOperationalAnalytics)]);
             break;
           case "head-of-stores":
             await Promise.all([
+              safe(inventoryService.getOperationalDashboardAnalyticsSnapshot(), setOperationalAnalytics),
               safe(inventoryService.getReceipts(), setReceipts),
               safe(inventoryService.getApprovalQueue(), setRequests),
+              safe(inventoryService.getIssueQueue(), setIssues),
               safe(inventoryService.getReorders(), setReorders),
               safe(inventoryService.getReversalProposals(), setReversals),
             ]);
             break;
           case "storekeeper":
-            await Promise.all([safe(inventoryService.getIssueQueue(), setIssues), safe(inventoryService.getReorders(), setReorders)]);
+            await Promise.all([safe(inventoryService.getReceipts(), setReceipts), safe(inventoryService.getIssueQueue(), setIssues), safe(inventoryService.getReorders(), setReorders)]);
             break;
           case "department-user":
             await safe(inventoryService.getMyRequisitions(user.id), setMyRequests);
@@ -95,27 +93,12 @@ export default function DashboardPage() {
   const items = stock?.items ?? [];
   const lowStockItems = items.filter((item) => ["Critical Low", "Low Stock"].includes(getStockStatus(item)));
   const outOfStockItems = items.filter((item) => item.quantity === 0);
-  const totalExpenditure = (reports?.receipts ?? []).reduce((sum, receipt) => sum + (receipt.purchaseType === "petty-cash" && receipt.pettyCashAmount !== undefined ? receipt.pettyCashAmount : receipt.totalValue), 0);
   const inventoryValue = (reports?.items ?? []).reduce((sum, item) => sum + item.stockValue, 0);
-  const budgetBalance = budgets.reduce((sum, budget) => sum + budget.remaining, 0);
-  const pendingPurchaseApprovals = purchaseRequests.filter((request) => request.status === "submitted");
   const pendingMyRequests = myRequests.filter((request) => request.status === "submitted");
   const approvedMyRequests = myRequests.filter((request) => request.status === "approved" || request.status === "partly-issued" || request.status === "issued");
   const availableItems = items.filter((item) => item.quantity > 0).length;
   const today = new Date().toLocaleDateString("en-CA");
   const todaysTransactions = (stock?.transactions ?? []).filter((transaction) => new Date(transaction.occurredAt).toLocaleDateString("en-CA") === today);
-  const transactionsByDepartment = useMemo(() => {
-    const groups = new Map<string, { quantity: number; value: number; count: number }>();
-    for (const transaction of reports?.transactions ?? []) {
-      if (transaction.type !== "issue") continue;
-      const department = transaction.departmentName || "Unassigned";
-      const row = groups.get(department) ?? { quantity: 0, value: 0, count: 0 };
-      row.quantity += transaction.quantity; row.value += transaction.quantity * transaction.unitValue; row.count += 1;
-      groups.set(department, row);
-    }
-    return [...groups.entries()].sort((a, b) => b[1].value - a[1].value);
-  }, [reports]);
-
   const exportStock = () => {
     if (!stock) return;
     const csvFile = buildRoleSafeCsv(items.map((item) => ({ code: item.sku, item: item.name, category: item.category, quantity: item.quantity, unit: item.unit, unit_value: item.unitValue, stock_value: item.stockValue })), role, "hims-stock-overview");
@@ -126,39 +109,30 @@ export default function DashboardPage() {
   const role = user?.role ?? "department-user";
 
   return <div className="dashboard-page dashboard-reference-layout role-dashboard">
-    <div className="page-heading dashboard-reference-heading"><div><p className="eyebrow-label">University Stores</p><h1>{roleTitle[role]}</h1></div><button className="button button-secondary dashboard-export" type="button" onClick={exportStock} disabled={!stock}><ArrowDownToLine size={15} /> Export stock CSV</button></div>
+    <div className="page-heading dashboard-reference-heading"><div><p className="eyebrow-label">University Stores</p><h1>{roleTitle[role]}</h1>{role === "director-finance" && <p>Read-only expenditure and stock analytics. Use the period filters to scope totals and charts.</p>}{(role === "internal-audit" || role === "head-of-stores") && <p>Read-only stock activity analytics. Use the period filters to scope quantities and charts.</p>}</div><button className="button button-secondary dashboard-export" type="button" onClick={exportStock} disabled={!stock}><ArrowDownToLine size={15} /> Export stock CSV</button></div>
     {error && <section className="surface state-message error-state"><AlertTriangle size={18} />Some dashboard data could not be loaded.</section>}
     {loading ? <section className="surface state-message" role="status">Loading dashboard...</section> : <>
       {role === "director-finance" && <>
-        <div className="stat-grid dashboard-role-stats">
-          <SummaryCard label="Total Expenditure" value={formatCurrency(totalExpenditure)} href="/dashboard/reports#expenditure" icon={Wallet} tone="blue" />
-          <SummaryCard label="Budget Balance" value={formatCurrency(budgetBalance)} href="/dashboard/finance#budget-overview" icon={Wallet} tone="green" />
-          <SummaryCard label="Pending Approvals" value={pendingPurchaseApprovals.length} href="/dashboard/purchase-requests?status=submitted" icon={ClipboardCheck} tone="amber" />
-          <SummaryCard label="Inventory Value" value={formatCurrency(inventoryValue)} href="/dashboard/inventory?sort=value" icon={Boxes} />
-        </div>
-        <div className="dashboard-role-grid">
-          <TableSection title="Departmental spending" description="Posted issue value by department."><div className="table-scroll"><table className="data-table"><thead><tr><th>Department</th><th>Transactions</th><th>Quantity</th><th>Expenditure</th></tr></thead><tbody>{transactionsByDepartment.length ? transactionsByDepartment.map(([department, row]) => <tr key={department}><td>{department}</td><td>{row.count}</td><td>{row.quantity}</td><td>{formatCurrency(row.value)}</td></tr>) : <EmptyRow columns={4} text="No departmental spending recorded." />}</tbody></table></div></TableSection>
-          <TableSection title="Procurement costs" description="Supplier receipts posted in the system."><div className="table-scroll"><table className="data-table"><thead><tr><th>Receipt</th><th>Supplier</th><th>Quantity</th><th>Cost</th></tr></thead><tbody>{(reports?.receipts ?? []).slice(0, 6).map((receipt) => <tr key={receipt.id}><td><Link href={`/dashboard/receipts/${receipt.id}`}>{receipt.reference}</Link></td><td>{receipt.supplier}</td><td>{receipt.totalQuantity}</td><td>{formatCurrency(receipt.purchaseType === "petty-cash" && receipt.pettyCashAmount !== undefined ? receipt.pettyCashAmount : receipt.totalValue)}</td></tr>)}{!reports?.receipts.length && <EmptyRow columns={4} text="No procurement costs recorded." />}</tbody></table></div></TableSection>
-          <TableSection title="Receipts awaiting costing" description="Received quantities with no Finance Director costing entry yet."><div className="table-scroll"><table className="data-table"><thead><tr><th>Receipt</th><th>Supplier</th><th>Items</th><th>Received</th></tr></thead><tbody>{(reports?.receipts ?? []).filter((receipt) => receipt.costingStatus === "Awaiting costing").slice(0, 7).map((receipt) => <tr key={receipt.id}><td><Link href={`/dashboard/receipts/${receipt.id}`}>{receipt.reference}</Link></td><td>{receipt.supplier}</td><td>{receipt.lineCount}</td><td>{receipt.totalQuantity}</td></tr>)}{!(reports?.receipts ?? []).some((receipt) => receipt.costingStatus === "Awaiting costing") && <EmptyRow columns={4} text="All received goods have costs recorded." />}</tbody></table></div></TableSection>
-          <TableSection title="Recent transactions" description="Latest posted stock movements."><TransactionsTable transactions={(reports?.transactions ?? []).slice(0, 8)} finance /></TableSection>
-        </div>
+        {analytics ? <DirectorDashboardAnalytics reports={analytics} /> : <section className="surface state-message">Finance analytics could not be loaded.</section>}
+        <div className="dashboard-role-grid"><TableSection title="Current inventory value" description="Snapshot of current stock value; it is not limited to the expenditure period."><strong>{formatCurrency(inventoryValue)}</strong></TableSection></div>
       </>}
 
       {role === "internal-audit" && <>
+        {operationalAnalytics ? <DirectorDashboardAnalytics reports={operationalAnalytics} mode="operations" /> : <section className="surface state-message">Audit analytics could not be loaded.</section>}
         <div className="stat-grid dashboard-role-stats">
-          <SummaryCard label="Total Transactions" value={reports?.transactions.length ?? 0} href="/dashboard/audit?filter=transactions#stock-movements" icon={PackageCheck} />
-          <SummaryCard label="Reversals" value={(reports?.transactions ?? []).filter((transaction) => transaction.type === "reversal").length} href="/dashboard/audit?filter=reversals#stock-movements" icon={RotateCcw} tone="amber" />
+          <SummaryCard label="Total Transactions" value={reports?.transactions.length ?? 0} href="/dashboard#stock-movements" icon={PackageCheck} />
+          <SummaryCard label="Reversals" value={(reports?.transactions ?? []).filter((transaction) => transaction.type === "reversal").length} href="/dashboard#stock-movements" icon={RotateCcw} tone="amber" />
           <SummaryCard label="Unserviceable Items" value={(reports?.surveys ?? []).filter((survey) => survey.status !== "disposed").length} href="/dashboard/board-of-survey?status=unserviceable" icon={Boxes} tone="blue" />
-          <SummaryCard label="Audit Reports" value={4} href="/dashboard/audit#activity-log" icon={FileBarChart} tone="green" />
         </div>
         <div className="dashboard-role-grid">
           <TableSection title="Approval history" description=""><div className="table-scroll"><table className="data-table"><thead><tr><th>Reference</th><th>Department</th><th>Decision</th><th>Reviewed</th></tr></thead><tbody>{(reports?.requisitions ?? []).filter((request) => request.reviewedAt).slice(0, 8).map((request) => <tr key={request.id}><td>{request.reference}</td><td>{request.department}</td><td>{request.status}</td><td>{request.reviewedAt ? new Date(request.reviewedAt).toLocaleDateString("en-GB") : "—"}</td></tr>)}{!(reports?.requisitions ?? []).some((request) => request.reviewedAt) && <EmptyRow columns={4} text="No requisition decisions recorded." />}</tbody></table></div></TableSection>
-          <TableSection title="Stock movements" description=""><TransactionsTable transactions={(reports?.transactions ?? []).slice(0, 10)} /></TableSection>
+          <TableSection title="Stock movements" description="" id="stock-movements"><TransactionsTable transactions={(reports?.transactions ?? []).slice(0, 10)} /></TableSection>
           <TableSection title="Activity log" description="" id="activity-log"><div className="table-scroll"><table className="data-table"><thead><tr><th>Date</th><th>Event</th><th>Reference</th><th>Item</th><th>Quantity</th><th>Status</th></tr></thead><tbody>{(reports?.activities ?? []).slice(0, 12).map((activity) => <tr key={activity.id}><td>{new Date(activity.occurredAt).toLocaleDateString("en-GB")}</td><td>{activity.event}</td><td>{activity.reference}</td><td>{activity.itemCode} · {activity.itemName}</td><td>{activity.quantity || "—"}</td><td>{activity.status}</td></tr>)}{!reports?.activities.length && <EmptyRow columns={6} text="No activity recorded." />}</tbody></table></div></TableSection>
         </div>
       </>}
 
       {role === "head-of-stores" && <>
+        {operationalAnalytics ? <DirectorDashboardAnalytics reports={operationalAnalytics} mode="operations" /> : <section className="surface state-message">Stores analytics could not be loaded.</section>}
         <div className="stat-grid dashboard-role-stats">
           <SummaryCard label="Total Items" value={items.length} href="/dashboard/inventory" icon={Boxes} />
           <SummaryCard label="Low Stock" value={lowStockItems.length} href="/dashboard/inventory?status=low" icon={AlertTriangle} tone="amber" />

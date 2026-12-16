@@ -33,11 +33,12 @@ export default function BoardOfSurveyPage() {
     column.accessor("itemName", { header: "Item", cell: ({ row, getValue }) => <span className="survey-list-item">{getValue()}<small>{row.original.itemCode}</small></span> }),
     column.accessor("condition", { header: "Condition", cell: (info) => info.getValue().replaceAll("-", " ") }),
     column.accessor("quantity", { header: "Quantity", cell: (info) => `${info.getValue()} ${info.row.original.unit}` }),
+    column.accessor("originDepartment", { header: "Origin", cell: (info) => info.getValue() ?? "Central Stores" }),
     ...(user?.role === "director-finance" ? [column.accessor("value", { header: "Estimated value", cell: (info) => formatCurrency(info.getValue()) })] : []),
     column.accessor("recordedAt", { header: "Date recorded", cell: (info) => new Date(info.getValue()).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) }),
     column.display({ id: "status", header: "Status", cell: ({ row }) => <StatusBadge tone={tone[row.original.status]}>{label[row.original.status]}</StatusBadge> }),
   ], [user?.role]);
-  const canRecord = user?.role === "storekeeper";
+  const canRecord = user?.role === "head-of-stores";
   return <div className="dashboard-page survey-list-page"><div className="page-heading"><div><p className="eyebrow-label">Store Management</p><h1>Board of Survey</h1><p></p></div>{canRecord && <Link className="button inventory-add-button" href="/dashboard/board-of-survey/new"><Plus size={15} /> Record item</Link>}</div>
     <section className="surface survey-list-surface"><div className="survey-list-filters"><label className="survey-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search reference, item or reason" aria-label="Search Board of Survey records" /></label><label className="inventory-filter"><span>Status</span><select value={status} onChange={(event) => setStatus(event.target.value)}><option value="all">All statuses</option><option value="unserviceable">Unserviceable only</option><option value="recorded">Recorded</option><option value="under-review">Under review</option><option value="approved-for-disposal">Approved for disposal</option><option value="disposed">Disposed</option></select></label></div>
       <div className="inventory-results-caption">{loading ? "Loading records..." : `${filtered.length} ${filtered.length === 1 ? "record" : "records"}`}</div>

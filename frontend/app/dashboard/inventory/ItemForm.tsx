@@ -94,7 +94,7 @@ export function ItemForm({ itemId }: { itemId?: string }) {
 
   if (loading) return <div className="route-loading" role="status">Loading item details...</div>;
   if (editing && !item) return <section className="surface placeholder-page"><h1>Item not found</h1><Link href="/dashboard/inventory">Return to inventory</Link></section>;
-  if (user?.role !== "storekeeper") return <section className="surface placeholder-page"><h1>Access restricted</h1><p>Only storekeepers can add or edit items.</p></section>;
+  if (user?.role !== "head-of-stores" && user?.role !== "storekeeper") return <section className="surface placeholder-page"><h1>Access restricted</h1><p>Only Stores staff can add or edit items.</p></section>;
 
   const errors = form.formState.errors;
   const field = (_name: keyof ItemFormValues, message?: string) => message && <span className="field-error" role="alert">{message}</span>;
@@ -105,7 +105,7 @@ export function ItemForm({ itemId }: { itemId?: string }) {
         <div className="item-form-grid">
           <div className="form-field"><label htmlFor="item-code">Item code</label><input id="item-code" {...form.register("sku")} aria-invalid={Boolean(errors.sku)} />{field("sku", errors.sku?.message)}</div>
           <div className="form-field"><label htmlFor="item-name">Item name</label><input id="item-name" {...form.register("name")} aria-invalid={Boolean(errors.name)} />{field("name", errors.name?.message)}</div>
-          <div className="form-field"><label htmlFor="item-category">Category</label><div className="category-select-row"><select id="item-category" {...form.register("categoryId")}><option value="">Choose a category</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select><button type="button" className="button button-secondary" onClick={() => setCategoryOpen(true)}>Add category</button></div>{field("categoryId", errors.categoryId?.message)}</div>
+          <div className="form-field"><label htmlFor="item-category">Category</label><div className="category-select-row"><select id="item-category" {...form.register("categoryId")}><option value="">Choose a category</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select>{user?.role === "head-of-stores" && <button type="button" className="button button-secondary" onClick={() => setCategoryOpen(true)}>Add category</button>}</div>{field("categoryId", errors.categoryId?.message)}</div>
           <div className="form-field"><label htmlFor="item-unit">Unit of measure</label><input id="item-unit" placeholder="each, box, ream..." {...form.register("unit")} aria-invalid={Boolean(errors.unit)} />{field("unit", errors.unit?.message)}</div>
         </div>
       </div>

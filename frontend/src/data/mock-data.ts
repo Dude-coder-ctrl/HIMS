@@ -1,7 +1,8 @@
 import type { Attachment, BoardSurveyRecord, Category, Item, PurchaseRequest, Receipt, ReorderRecord, Requisition, ReversalProposal, Transaction, User } from "../types/domain";
 
 export let demoUsers: User[] = [
-  { id: "USR-001", name: "Ama Mensah", email: "ama.mensah@htu.edu.gh", role: "storekeeper" },
+  { id: "USR-001", name: "Ama Mensah", email: "ama.mensah@htu.edu.gh", role: "head-of-stores" },
+  { id: "USR-004", name: "Yaw Boateng", email: "yaw.boateng@htu.edu.gh", role: "storekeeper" },
   { id: "USR-002", name: "Kofi Asare", email: "kofi.asare@htu.edu.gh", role: "department-user", department: "Computer Science" },
   { id: "USR-003", name: "Esi Owusu", email: "esi.owusu@htu.edu.gh", role: "head-of-stores" },
   { id: "USR-005", name: "Director of Finance", email: "director.finance@htu.edu.gh", role: "director-finance" },

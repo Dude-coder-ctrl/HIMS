@@ -3,7 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
-import { Archive, ChevronDown, ChevronLeft, ClipboardCheck, ClipboardList, FileBarChart, LayoutDashboard, LogOut, Menu, PackageCheck, Search, ShieldCheck, Store, Users, WalletCards, X } from "lucide-react";
+import { Archive, ChevronDown, ChevronLeft, ClipboardCheck, ClipboardList, FileBarChart, LayoutDashboard, LogOut, Menu, PackageCheck, Search, Store, Users, WalletCards, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useAuth } from "./AuthProvider";
 import { AuthGuard } from "./AuthGuard";
@@ -12,7 +12,8 @@ import type { UserRole } from "../src/types/domain";
 
 type NavLink = { label: string; href: string; icon: typeof LayoutDashboard; roles: UserRole[] };
 type NavGroup = { label: string; links: NavLink[] };
-const allRoles: UserRole[] = ["storekeeper", "department-user", "head-of-stores", "director-finance", "internal-audit"];
+const allRoles: UserRole[] = ["department-user", "storekeeper", "head-of-stores", "director-finance", "internal-audit"];
+const storeTeam: UserRole[] = ["storekeeper", "head-of-stores"];
 const navGroups: NavGroup[] = [
   { label: "Workspace", links: [
     { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard, roles: allRoles },
@@ -22,19 +23,21 @@ const navGroups: NavGroup[] = [
     { label: "Receipts", href: "/dashboard/receipts", icon: PackageCheck, roles: ["storekeeper", "head-of-stores", "director-finance", "internal-audit"] },
     { label: "Requisitions", href: "/dashboard/requisitions", icon: ClipboardList, roles: ["department-user"] },
     { label: "Approvals", href: "/dashboard/approvals", icon: ClipboardCheck, roles: ["head-of-stores"] },
-    { label: "Purchase requests", href: "/dashboard/purchase-requests", icon: ClipboardList, roles: ["head-of-stores", "director-finance"] },
-    { label: "Issue queue", href: "/dashboard/issues", icon: Store, roles: ["storekeeper"] },
-    { label: "Reorder tracking", href: "/dashboard/reorders", icon: PackageCheck, roles: ["storekeeper"] },
-    { label: "Board of Survey", href: "/dashboard/board-of-survey", icon: ClipboardCheck, roles: ["storekeeper", "head-of-stores", "director-finance", "internal-audit"] },
+    { label: "Purchase requests", href: "/dashboard/purchase-requests", icon: ClipboardList, roles: ["head-of-stores"] },
+    { label: "Issue queue", href: "/dashboard/issues", icon: Store, roles: storeTeam },
+    { label: "Department returns", href: "/dashboard/returns", icon: PackageCheck, roles: allRoles },
+    { label: "Unserviceable Register", href: "/dashboard/unserviceable", icon: Archive, roles: ["head-of-stores", "director-finance", "internal-audit"] },
+    { label: "Request Tracking", href: "/dashboard/reorders", icon: PackageCheck, roles: storeTeam },
+    { label: "Board of Survey", href: "/dashboard/board-of-survey", icon: ClipboardCheck, roles: ["head-of-stores", "director-finance", "internal-audit"] },
   ] },
   { label: "Reports & oversight", links: [
-    { label: "Finance", href: "/dashboard/finance", icon: WalletCards, roles: ["director-finance"] },
-    { label: "Manage users", href: "/dashboard/users", icon: Users, roles: ["director-finance"] },
-    { label: "Reports", href: "/dashboard/reports", icon: FileBarChart, roles: allRoles },
-    { label: "Audit", href: "/dashboard/audit", icon: ShieldCheck, roles: ["internal-audit"] },
+    { label: "Expenditure entry", href: "/dashboard/finance", icon: WalletCards, roles: ["head-of-stores"] },
+    { label: "Finance reports", href: "/dashboard/finance", icon: WalletCards, roles: ["director-finance"] },
+    { label: "Manage users", href: "/dashboard/users", icon: Users, roles: ["head-of-stores"] },
+    { label: "Reports", href: "/dashboard/reports", icon: FileBarChart, roles: ["head-of-stores", "department-user"] },
   ] },
 ];
-const roleNames: Record<UserRole, string> = { storekeeper: "Storekeeper", "department-user": "Requesting Unit", "head-of-stores": "Head of Stores", "director-finance": "Finance Director", "internal-audit": "Auditor" };
+const roleNames: Record<UserRole, string> = { "department-user": "Requesting Unit", "storekeeper": "Storekeeper", "head-of-stores": "Head of Stores", "director-finance": "Finance Director", "internal-audit": "Auditor" };
 const COLLAPSE_KEY = "hims.sidebar-collapsed";
 
 export function DashboardShell({ children }: { children: ReactNode }) {
@@ -85,7 +88,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
     <div className="shell-main">
       <header className="shell-topbar">
         <div className="topbar-left"><button className="mobile-menu-button" type="button" aria-label="Open navigation" aria-expanded={drawerOpen} onClick={() => setDrawerOpen(true)}><Menu size={20} /></button><label className="dashboard-search"><Search size={16} /><input aria-label="Search workspace" placeholder="Find anything..." /></label></div>
-        <div className="topbar-actions"><label className="role-switcher"><span>Demo role</span><select aria-label="Switch demo role" value={user?.role ?? "storekeeper"} onChange={(event) => switchRole(event.target.value as UserRole)}>{Object.entries(roleNames).map(([role, name]) => <option key={role} value={role}>{name}</option>)}</select></label>{user && <NotificationCenter user={user} />}<div className="profile-menu-wrap"><button className="topbar-profile-button" type="button" aria-label="Open user menu" aria-expanded={profileOpen} onClick={() => setProfileOpen((open) => !open)}><span className="topbar-avatar">{initials}</span><span className="profile-button-copy"><strong>{user?.name}</strong><small>{user ? roleNames[user.role] : ""}</small></span></button>{profileOpen && <div className="profile-dropdown"><div className="profile-dropdown-identity"><strong>{user?.name}</strong><small>{user?.email}</small></div><label className="profile-mobile-role">Switch demo role<select value={user?.role ?? "storekeeper"} onChange={(event) => switchRole(event.target.value as UserRole)}>{Object.entries(roleNames).map(([role, name]) => <option key={role} value={role}>{name}</option>)}</select></label><button type="button" onClick={leave}><LogOut size={15} /> Sign out</button></div>}</div></div>
+        <div className="topbar-actions"><label className="role-switcher"><span>Demo role</span><select aria-label="Switch demo role" value={user?.role ?? "head-of-stores"} onChange={(event) => switchRole(event.target.value as UserRole)}>{Object.entries(roleNames).map(([role, name]) => <option key={role} value={role}>{name}</option>)}</select></label>{user && <NotificationCenter user={user} />}<div className="profile-menu-wrap"><button className="topbar-profile-button" type="button" aria-label="Open user menu" aria-expanded={profileOpen} onClick={() => setProfileOpen((open) => !open)}><span className="topbar-avatar">{initials}</span><span className="profile-button-copy"><strong>{user?.name}</strong><small>{user ? roleNames[user.role] : ""}</small></span></button>{profileOpen && <div className="profile-dropdown"><div className="profile-dropdown-identity"><strong>{user?.name}</strong><small>{user?.email}</small></div><label className="profile-mobile-role">Switch demo role<select value={user?.role ?? "head-of-stores"} onChange={(event) => switchRole(event.target.value as UserRole)}>{Object.entries(roleNames).map(([role, name]) => <option key={role} value={role}>{name}</option>)}</select></label><button type="button" onClick={leave}><LogOut size={15} /> Sign out</button></div>}</div></div>
       </header>
       <main id="main-content" key={`${pathname}:${user?.role ?? "signed-out"}`} className="route-content" tabIndex={-1}>{children}</main>
     </div>

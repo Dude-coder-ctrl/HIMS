@@ -1,2 +1,5 @@
-import { ReportsWorkspace } from "../reports/ReportsWorkspace";
-export default function AuditDashboardPage() { return <ReportsWorkspace mode="audit" />; }
+import { redirect } from "next/navigation";
+
+export default function RetiredAuditRoute() {
+  redirect("/dashboard");
+}

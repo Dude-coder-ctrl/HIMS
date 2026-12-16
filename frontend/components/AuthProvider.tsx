@@ -37,7 +37,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (next) { sessionStorage.setItem(STORAGE_KEY, JSON.stringify(next)); setUser(next); setInventoryServiceRole(next.role, next.id); }
     return next;
   }, []);
-  const signOut = useCallback(() => { sessionStorage.removeItem(STORAGE_KEY); setUser(null); setInventoryServiceRole("storekeeper", "USR-001"); }, []);
+  const signOut = useCallback(() => { sessionStorage.removeItem(STORAGE_KEY); setUser(null); setInventoryServiceRole("head-of-stores", "USR-001"); }, []);
   const value = useMemo(() => ({ user, loading, signIn: saveUser, switchRole: saveUser, signOut }), [user, loading, saveUser, signOut]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

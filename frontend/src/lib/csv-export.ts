@@ -1,7 +1,7 @@
 import type { UserRole } from "../types/domain";
 
 const moneyColumns = new Set([
-  "unitvalue", "unitcost", "estimatedunitvalue", "estimatedunitcost", "totalestimate",
+  "unitvalue", "unitcost", "valueadjustment", "estimatedunitvalue", "estimatedunitcost", "totalestimate",
   "value", "stockvalue", "totalvalue", "disposedvalue", "pettycashamount", "allocated",
   "spent", "remaining", "utilization", "committed", "available", "amount", "cost", "expenditure",
   "budgetbalance", "budgetremaining", "estimatedcost", "estimatedamount", "expense", "expenses",

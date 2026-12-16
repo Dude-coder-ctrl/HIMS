@@ -22,10 +22,9 @@ const lineSchema = z.object({ itemId: z.string().min(1, "Choose an item."), quan
     if (new Set(serials.map((entry) => entry.toLowerCase())).size !== serials.length) context.addIssue({ code: "custom", path: ["serialText"], message: "Serial numbers must be unique." });
   }
 });
-const receiptSchema = z.object({ supplier: z.string().trim().min(2, "Enter the supplier name."), receivedAt: z.string().min(1, "Choose the receipt date."), purchaseOrder: z.string(), budgetDepartment: z.string(), invoiceNumber: z.string(), waybillNumber: z.string(), purchaseType: z.enum(["normal", "petty-cash"]), issueImmediately: z.boolean(), department: z.string(), lines: z.array(lineSchema).min(1, "Add at least one line item.") }).superRefine((value, context) => {
+const receiptSchema = z.object({ supplier: z.string().trim().min(2, "Enter the supplier name."), receivedAt: z.string().min(1, "Choose the receipt date."), purchaseOrder: z.string(), invoiceNumber: z.string(), waybillNumber: z.string(), purchaseType: z.enum(["normal", "petty-cash"]), issueImmediately: z.boolean(), department: z.string(), lines: z.array(lineSchema).min(1, "Add at least one line item.") }).superRefine((value, context) => {
   if (!value.invoiceNumber.trim() && !value.waybillNumber.trim()) context.addIssue({ code: "custom", path: ["invoiceNumber"], message: "An invoice number or waybill number is required." });
   if (value.purchaseType === "normal" && !value.purchaseOrder.trim()) context.addIssue({ code: "custom", path: ["purchaseOrder"], message: "Enter an approved purchase request reference." });
-  if (value.purchaseType === "petty-cash" && !value.budgetDepartment) context.addIssue({ code: "custom", path: ["budgetDepartment"], message: "Choose a budget department." });
   if (value.issueImmediately && value.department.trim().length < 2) context.addIssue({ code: "custom", path: ["department"], message: "Enter the receiving department." });
 });
 type FormInput = z.input<typeof receiptSchema>;
@@ -67,7 +66,7 @@ export function ReceiptForm() {
   const { showToast } = useToast();
   const [items, setItems] = useState<ItemListRecord[]>([]);
   const [documents, setDocuments] = useState<Record<DocType, Upload[]>>({ invoice: [], waybill: [] });
-  const form = useForm<FormInput, unknown, FormValues>({ resolver: zodResolver(receiptSchema), defaultValues: { supplier: "", receivedAt: new Date().toISOString().slice(0, 10), purchaseOrder: "", budgetDepartment: "General Stores", invoiceNumber: "", waybillNumber: "", purchaseType: "normal", issueImmediately: false, department: "", lines: [blankLine] } });
+  const form = useForm<FormInput, unknown, FormValues>({ resolver: zodResolver(receiptSchema), defaultValues: { supplier: "", receivedAt: new Date().toISOString().slice(0, 10), purchaseOrder: "", invoiceNumber: "", waybillNumber: "", purchaseType: "normal", issueImmediately: false, department: "", lines: [blankLine] } });
   const fields = useFieldArray({ control: form.control, name: "lines" });
   const watchedLines = useWatch({ control: form.control, name: "lines" });
   const issueImmediately = useWatch({ control: form.control, name: "issueImmediately" });
@@ -80,13 +79,13 @@ export function ReceiptForm() {
     const serials = lines.flatMap((line) => line.serialNumbers.map((serial) => serial.toLowerCase()));
     if (new Set(serials).size !== serials.length) { form.setError("lines", { message: "Serial numbers must be unique across the receipt." }); return; }
     try {
-      const receipt = await inventoryService.createReceipt({ supplier: values.supplier, receivedAt: new Date(`${values.receivedAt}T12:00:00`).toISOString(), purchaseOrder: values.purchaseOrder, budgetDepartment: values.budgetDepartment, invoiceNumber: values.invoiceNumber, waybillNumber: values.waybillNumber, purchaseType: values.purchaseType, lines, attachments: [...documents.invoice, ...documents.waybill], issueImmediately: values.issueImmediately, department: values.department }, user?.id ?? "USR-001");
+      const receipt = await inventoryService.createReceipt({ supplier: values.supplier, receivedAt: new Date(`${values.receivedAt}T12:00:00`).toISOString(), purchaseOrder: values.purchaseOrder, invoiceNumber: values.invoiceNumber, waybillNumber: values.waybillNumber, purchaseType: values.purchaseType, lines, attachments: [...documents.invoice, ...documents.waybill], issueImmediately: values.issueImmediately, department: values.department }, user?.id ?? "USR-001");
       showToast(values.issueImmediately ? "Receipt posted and items issued to the department." : "Goods receipt posted.");
       router.push(`/dashboard/receipts/${receipt.id}`);
     } catch (error) { showToast(error instanceof Error ? error.message : "Could not post this receipt.", "error"); }
   };
 
-  if (user?.role !== "storekeeper") return <section className="surface placeholder-page"><h1>Access restricted</h1><p>Only storekeepers can receive goods.</p></section>;
+  if (user?.role !== "head-of-stores" && user?.role !== "storekeeper") return <section className="surface placeholder-page"><h1>Access restricted</h1><p>Only Stores staff can receive goods.</p></section>;
   const errors = form.formState.errors;
   return <div className="dashboard-page receipt-form-page">
     <div className="page-heading"><div><p className="eyebrow-label"><Link href="/dashboard/receipts">Goods receipts</Link> / New receipt</p><h1>Receive goods</h1><p>Record a supplier delivery and add its quantities to stock.</p></div></div>
@@ -98,10 +97,10 @@ export function ReceiptForm() {
           <div className="form-field"><label htmlFor="invoice-number">Invoice number <span className="optional-label">Optional</span></label><input id="invoice-number" {...form.register("invoiceNumber")} placeholder="e.g. INV-2041" />{errors.invoiceNumber && <small className="field-error">{errors.invoiceNumber.message}</small>}</div>
           <div className="form-field"><label htmlFor="waybill-number">Waybill number <span className="optional-label">Optional</span></label><input id="waybill-number" {...form.register("waybillNumber")} placeholder="e.g. WB-0876" /></div>
           <div className="form-field"><label htmlFor="purchase-type">Purchase type</label><select id="purchase-type" {...form.register("purchaseType")}><option value="normal">Normal purchase</option><option value="petty-cash">Petty cash</option></select></div>
-        </div>{purchaseType === "petty-cash" && <div className="form-field"><label htmlFor="receipt-budget-department">Budget department</label><select id="receipt-budget-department" {...form.register("budgetDepartment")}><option>General Stores</option><option>Computer Science</option><option>Business Administration</option></select>{errors.budgetDepartment && <small className="field-error">{errors.budgetDepartment.message}</small>}</div>}<p className="receipt-helper">At least one document number and one invoice or waybill document are required.</p>
+        </div><p className="receipt-helper">At least one document number and one invoice or waybill document are required.</p>
       </section>
 
-      <section className="surface receipt-section"><div className="receipt-section-heading"><div><h2>Items received</h2><p>Record item descriptions and quantities. The Finance Director records money separately.</p></div><button type="button" className="button button-secondary" onClick={() => fields.append({ ...blankLine })}><Plus size={14} /> Add line</button></div>
+      <section className="surface receipt-section"><div className="receipt-section-heading"><div><h2>Items received</h2><p>Record item descriptions and quantities. Expenditure is recorded separately by the Head of Stores.</p></div><button type="button" className="button button-secondary" onClick={() => fields.append({ ...blankLine })}><Plus size={14} /> Add line</button></div>
         {errors.lines?.message && <div className="receipt-form-alert" role="alert">{errors.lines.message}</div>}
         <div className="receipt-lines">{fields.fields.map((field, index) => { const selected = items.find((item) => item.id === watchedLines?.[index]?.itemId); const lineError = errors.lines?.[index]; return <article className="receipt-line-card" key={field.id}><div className="receipt-line-heading"><strong>Line {index + 1}</strong>{fields.fields.length > 1 && <button type="button" aria-label={`Remove line ${index + 1}`} onClick={() => fields.remove(index)}><Trash2 size={15} /> Remove</button>}</div>
           <div className="receipt-line-grid"><div className="form-field receipt-item-field"><label htmlFor={`line-item-${index}`}>Item</label><select id={`line-item-${index}`} {...form.register(`lines.${index}.itemId` as const, { onChange: (event) => { const item = items.find((entry) => entry.id === event.target.value); form.setValue(`lines.${index}.tracksSerialNumbers`, Boolean(item?.tracksSerialNumbers)); } })}><option value="">Select inventory item</option>{items.map((item) => <option value={item.id} key={item.id}>{item.sku} · {item.name}</option>)}</select>{lineError?.itemId && <small className="field-error">{lineError.itemId.message}</small>}</div>

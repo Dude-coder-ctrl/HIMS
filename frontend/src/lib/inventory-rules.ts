@@ -4,6 +4,7 @@ export type InventoryAction =
   | "category:create"
   | "item:create"
   | "item:update"
+  | "stock:import"
   | "purchase-request:create"
   | "receipt:create"
   | "requisition:create"
@@ -17,6 +18,9 @@ export type InventoryAction =
   | "survey:review"
   | "survey:approve-disposal"
   | "survey:dispose"
+  | "return:create"
+  | "return:review"
+  | "unserviceable:create"
   | "transaction:reverse"
   | "costing:reverse";
 
@@ -31,24 +35,28 @@ export function getStockStatus(item: { quantity: number; minimumQuantity?: numbe
 }
 
 const permissionMap: Record<InventoryAction, UserRole[]> = {
-  "category:create": ["storekeeper"],
-  "item:create": ["storekeeper"],
-  "item:update": ["storekeeper"],
+  "category:create": ["head-of-stores"],
+  "item:create": ["storekeeper", "head-of-stores"],
+  "item:update": ["storekeeper", "head-of-stores"],
+  "stock:import": ["storekeeper", "head-of-stores"],
   "purchase-request:create": ["head-of-stores"],
-  "receipt:create": ["storekeeper"],
+  "receipt:create": ["storekeeper", "head-of-stores"],
   "requisition:create": ["department-user"],
   "requisition:submit": ["department-user"],
   "requisition:review": ["head-of-stores"],
-  "requisition:issue": ["storekeeper"],
+  "requisition:issue": ["storekeeper", "head-of-stores"],
   "requisition:confirm-receipt": ["department-user"],
-  "reorder:create": ["storekeeper"],
-  "reorder:deliver": ["storekeeper"],
-  "survey:create": ["storekeeper"],
-  "survey:review": ["storekeeper"],
+  "reorder:create": ["storekeeper", "head-of-stores"],
+  "reorder:deliver": ["storekeeper", "head-of-stores"],
+  "survey:create": ["head-of-stores"],
+  "survey:review": ["head-of-stores"],
   "survey:approve-disposal": ["head-of-stores"],
-  "survey:dispose": ["storekeeper"],
-  "transaction:reverse": ["storekeeper"],
-  "costing:reverse": ["director-finance"],
+  "survey:dispose": ["head-of-stores"],
+  "return:create": ["department-user"],
+  "return:review": ["head-of-stores"],
+  "unserviceable:create": ["head-of-stores"],
+  "transaction:reverse": ["head-of-stores"],
+  "costing:reverse": ["head-of-stores"],
 };
 
 export function canPerform(role: UserRole | undefined, action: InventoryAction): boolean {
@@ -64,15 +72,16 @@ export function canReviewDepartment(role: UserRole | undefined, reviewerDepartme
 export function calculateBalance(transactions: Transaction[], itemId: string) {
   const records = transactions.filter((entry) => entry.itemId === itemId && entry.status !== "draft");
   return records.reduce((balance, transaction) => {
+    if (transaction.type === "disposal" && transaction.unserviceableRecordId) return balance;
     if (transaction.type === "reversal") {
       const original = records.find((entry) => entry.id === transaction.reversedTransactionId);
       if (!original) return balance;
       const originalWasInbound = original.type === "receipt" || original.type === "return" || (original.type === "adjustment" && original.adjustmentDirection !== "decrease");
       const sign = originalWasInbound ? -1 : 1;
-      return { itemId, quantity: balance.quantity + sign * original.quantity, value: balance.value + sign * original.quantity * original.unitValue };
+      return { itemId, quantity: balance.quantity + sign * original.quantity, value: balance.value + sign * original.quantity * original.unitValue - (original.valueAdjustment ?? 0) };
     }
     const isInbound = transaction.type === "receipt" || transaction.type === "return" || (transaction.type === "adjustment" && transaction.adjustmentDirection !== "decrease");
     const sign = isInbound ? 1 : -1;
-    return { itemId, quantity: balance.quantity + sign * transaction.quantity, value: balance.value + sign * transaction.quantity * transaction.unitValue };
+    return { itemId, quantity: balance.quantity + sign * transaction.quantity, value: balance.value + sign * transaction.quantity * transaction.unitValue + (transaction.valueAdjustment ?? 0) };
   }, { itemId, quantity: 0, value: 0 });
 }

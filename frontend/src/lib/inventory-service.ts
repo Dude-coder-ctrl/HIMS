@@ -1,6 +1,7 @@
 import { attachments as seededAttachments, boardSurveys as seededBoardSurveys, categories as seededCategories, demoUsers, items as seededItems, purchaseRequests as seededPurchaseRequests, receipts as seededReceipts, reorders as seededReorders, requisitions as seededRequisitions, reversalProposals as seededReversalProposals, replaceDemoUsers, transactions as seededTransactions } from "../data/mock-data";
-import type { Attachment, BoardSurveyCondition, BoardSurveyRecord, BoardSurveyStatus, Category, InAppNotification, InventoryBalance, IssueVoucher, Item, PurchaseRequest, Receipt, ReceiptLine, ReorderRecord, Requisition, RequisitionLine, ReversalProposal, Transaction, UserRole } from "../types/domain";
+import type { Attachment, BoardSurveyRecord, BoardSurveyStatus, Category, DepartmentReturn, DepartmentReturnLine, InAppNotification, InventoryBalance, IssueVoucher, Item, PurchaseRequest, Receipt, ReceiptLine, ReorderRecord, Requisition, RequisitionLine, ReversalProposal, Transaction, UnserviceableRecord, UserRole } from "../types/domain";
 import { calculateBalance, canPerform, canReviewDepartment, type InventoryAction } from "./inventory-rules";
+import type { OpeningStockRow, PastTransactionRow } from "./stock-import";
 
 let categoryStore = structuredClone(seededCategories);
 let itemStore = structuredClone(seededItems);
@@ -11,22 +12,21 @@ let requisitionStore = structuredClone(seededRequisitions);
 let issueVoucherStore: IssueVoucher[] = [];
 let reorderStore = structuredClone(seededReorders);
 let boardSurveyStore = structuredClone(seededBoardSurveys);
-let purchaseRequestStore = structuredClone(seededPurchaseRequests);
+let departmentReturnStore: DepartmentReturn[] = [];
+let unserviceableStore: UnserviceableRecord[] = [];
+// Retire the old Finance queue in-place for this demo session so no submitted request stays blocked.
+let purchaseRequestStore = structuredClone(seededPurchaseRequests.map((request) => request.status === "submitted" ? { ...request, status: "approved" as const, reviewedAt: request.createdAt, reviewedBy: request.requestedBy } : request));
 let reversalProposalStore = structuredClone(seededReversalProposals);
 const extraActivities: ReportActivity[] = [];
 const costedOpeningItems = new Set<string>();
-let budgetStore = [
-  { department: "Computer Science", fiscalYear: 2026, allocated: 85000, spent: 52750 },
-  { department: "Business Administration", fiscalYear: 2026, allocated: 72000, spent: 41800 },
-  { department: "General Stores", fiscalYear: 2026, allocated: 160000, spent: 118450 },
-];
+const openingStockBaselineStore = new Map<string, { quantity: number; date: string; source: "manual" | "import"; unitValue: number; costed: boolean }>();
 const readNotificationIds = new Set<string>();
-let activeRole: UserRole = "storekeeper";
+let activeRole: UserRole = "head-of-stores";
 let activeUserId = "USR-001";
 
 export function setInventoryServiceRole(role: UserRole, userId?: string) { activeRole = role; if (userId) activeUserId = userId; }
 
-const financialFields = new Set(["unitValue", "unitCost", "estimatedUnitValue", "estimatedUnitCost", "totalEstimate", "value", "stockValue", "totalValue", "disposedValue", "pettyCashAmount", "allocated", "spent", "remaining", "utilization", "committed", "available"]);
+const financialFields = new Set(["unitValue", "unitCost", "estimatedUnitValue", "estimatedUnitCost", "totalEstimate", "value", "valueAdjustment", "stockValue", "totalValue", "disposedValue", "pettyCashAmount", "allocated", "spent", "remaining", "utilization", "committed", "available"]);
 function roleSafeResponse<T>(value: T): T {
   const financeDirector = activeRole === "director-finance";
   const clean = (entry: unknown): unknown => {
@@ -62,10 +62,20 @@ export type NewRequisitionLine = { itemId: string; quantity: number };
 export type IssueLineInput = { quantity: number; serialNumbers: string[] };
 export type ReorderView = ReorderRecord & { itemName: string; itemCode: string; unit: string; actualDays?: number; overdue: boolean };
 export type BoardSurveyView = BoardSurveyRecord & { itemName: string; itemCode: string; unit: string; onHand: number; attachments: Attachment[]; transactions: Transaction[] };
+export type UnserviceableRecordView = UnserviceableRecord & { itemName: string; itemCode: string; unit: string; unitValue: number; availableForSurvey: number; approvedByName: string; recordedByName: string };
+export type DepartmentReturnView = Omit<DepartmentReturn, "lines"> & { lines: (DepartmentReturnLine & { itemName: string; itemCode: string; unit: string; reviewedByName?: string })[]; submittedByName: string };
 export type ReportTransaction = Transaction & { itemName: string; itemCode: string; categoryId: string; categoryName: string; officerName: string; departmentName: string };
 export type ReportActivity = { id: string; occurredAt: string; event: string; reference: string; itemId?: string; itemName: string; itemCode: string; categoryId?: string; categoryName: string; department: string; quantity: number; value: number; officer: string; status: string; attachmentIds: string[] };
 export type AuditDocument = Attachment & { linkedReference: string; context: string; itemName: string; categoryId?: string; department: string };
-export type ReportsSnapshot = { items: ItemListRecord[]; receipts: ReceiptListRecord[]; requisitions: RequisitionView[]; transactions: ReportTransaction[]; reorders: ReorderView[]; surveys: BoardSurveyView[]; activities: ReportActivity[]; documents: AuditDocument[]; budgets: { department: string; fiscalYear: number; allocated: number; spent: number; committed: number; remaining: number }[] };
+export type ReportsSnapshot = { items: ItemListRecord[]; receipts: ReceiptListRecord[]; requisitions: RequisitionView[]; transactions: ReportTransaction[]; reorders: ReorderView[]; surveys: BoardSurveyView[]; activities: ReportActivity[]; documents: AuditDocument[] };
+export type DashboardAnalyticsSnapshot = {
+  receipts: Pick<ReceiptListRecord, "receivedAt" | "purchaseType" | "pettyCashAmount" | "totalValue">[];
+  transactions: Pick<ReportTransaction, "type" | "occurredAt" | "departmentName" | "itemName" | "itemCode" | "quantity" | "unitValue">[];
+};
+export type OperationalDashboardAnalyticsSnapshot = {
+  receipts: { receivedAt: string; receiptCount: number }[];
+  transactions: { type: "issue"; occurredAt: string; departmentName: string; itemName: string; itemCode: string; quantity: number }[];
+};
 
 function receiptRecord(receipt: Receipt): ReceiptListRecord {
   const lines = receipt.lines ?? [];
@@ -75,11 +85,6 @@ function receiptRecord(receipt: Receipt): ReceiptListRecord {
   const serialSearchText = [...lines.flatMap((line) => line.serialNumbers ?? []), ...relatedTransactions.flatMap((transaction) => transaction.serialNumbers ?? [])].join(" ");
   const costingStatus = receipt.purchaseType === "petty-cash" ? receipt.pettyCashAmount === undefined ? "Awaiting costing" : "Costed" : receipt.costedAt ? "Costed" : "Awaiting costing";
   return { ...receipt, totalValue, totalQuantity, lineCount: lines.length || relatedTransactions.filter((transaction) => transaction.type === "receipt").length, serialSearchText, costingStatus };
-}
-
-function purchaseCommitments(department: string, fiscalYear: number) {
-  return purchaseRequestStore.filter((request) => request.status === "approved" && request.budgetDepartment === department && request.fiscalYear === fiscalYear)
-    .reduce((total, request) => total + request.lines.reduce((sum, line) => sum + Math.max(0, line.quantity - (line.costedQuantity ?? 0)) * (line.estimatedUnitCost ?? 0), 0), 0);
 }
 
 function availableSerialNumbers(itemId: string): string[] {
@@ -124,17 +129,33 @@ function boardSurveyView(record: BoardSurveyRecord): BoardSurveyView {
   return { ...structuredClone(record), itemName: item?.name ?? "Unknown item", itemCode: item?.sku ?? "—", unit: item?.unit ?? "unit", onHand: balanceFor(record.itemId).quantity, attachments: record.attachmentIds.map((id) => attachmentStore.find((attachment) => attachment.id === id)).filter((attachment): attachment is Attachment => Boolean(attachment)), transactions };
 }
 
+function unserviceableView(record: UnserviceableRecord): UnserviceableRecordView {
+  const item = itemStore.find((entry) => entry.id === record.itemId);
+  return { ...structuredClone(record), itemName: item?.name ?? "Unknown item", itemCode: item?.sku ?? "—", unit: item?.unit ?? "unit", unitValue: item?.unitValue ?? 0, availableForSurvey: Math.max(0, record.quantity - record.surveyReservedQuantity - record.disposedQuantity), approvedByName: demoUsers.find((user) => user.id === record.approvedBy)?.name ?? record.approvedBy, recordedByName: demoUsers.find((user) => user.id === record.recordedBy)?.name ?? record.recordedBy };
+}
+
+function departmentReturnView(record: DepartmentReturn): DepartmentReturnView {
+  return { ...structuredClone(record), submittedByName: demoUsers.find((user) => user.id === record.submittedBy)?.name ?? record.submittedBy, lines: record.lines.map((line) => { const item = itemStore.find((entry) => entry.id === line.itemId); return { ...line, itemName: item?.name ?? "Unknown item", itemCode: item?.sku ?? "—", unit: item?.unit ?? "unit", reviewedByName: line.reviewedBy ? demoUsers.find((user) => user.id === line.reviewedBy)?.name ?? line.reviewedBy : undefined }; }) };
+}
+
 function balanceFor(itemId: string): InventoryBalance {
   return calculateBalance(transactionStore, itemId);
 }
 
-function transactionAddsStock(transaction: Transaction) {
-  return transaction.type === "receipt" || transaction.type === "return" || (transaction.type === "adjustment" && transaction.adjustmentDirection !== "decrease");
+function balanceAt(itemId: string, date: string): InventoryBalance {
+  const throughDate = `${date.slice(0, 10)}T23:59:59.999Z`;
+  return calculateBalance(transactionStore.filter((transaction) => transaction.occurredAt <= throughDate), itemId);
 }
 
-function receiptBudgetYear(receipt: Receipt) {
-  const linkedPurchase = receipt.purchaseOrder ? purchaseRequestStore.find((request) => request.reference === receipt.purchaseOrder) : undefined;
-  return linkedPurchase?.fiscalYear ?? new Date(receipt.receivedAt).getFullYear();
+function isIsoCalendarDate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
+function transactionAddsStock(transaction: Transaction) {
+  return transaction.type === "receipt" || transaction.type === "return" || (transaction.type === "adjustment" && transaction.adjustmentDirection !== "decrease");
 }
 
 function validateItemDescription(input: Pick<Item, "sku" | "name" | "categoryId" | "unit" | "minimumQuantity" | "reorderLevel" | "maximumQuantity" | "leadTimeDays">) {
@@ -146,13 +167,15 @@ function validateItemDescription(input: Pick<Item, "sku" | "name" | "categoryId"
 }
 
 function assertCan(userId: string, action: InventoryAction) {
-  const role = demoUsers.find((user) => user.id === userId)?.role;
-  if (!canPerform(role, action)) throw new Error("Your demo role cannot perform this action.");
+  const actor = demoUsers.find((user) => user.id === userId && user.active !== false);
+  const role = actor?.role;
+  if (userId !== activeUserId || role !== activeRole || !canPerform(role, action)) throw new Error("Your current role cannot perform this action.");
   return role;
 }
 
-function assertFinanceDirector(userId: string) {
-  if (demoUsers.find((user) => user.id === userId)?.role !== "director-finance") throw new Error("Only the Finance Director can manage financial values.");
+function assertHeadOfStores(userId: string) {
+  const actor = demoUsers.find((user) => user.id === userId && user.active !== false);
+  if (userId !== activeUserId || actor?.role !== activeRole || activeRole !== "head-of-stores") throw new Error("Only the Head of Stores can manage this record.");
 }
 
 function listRecord(item: Item): ItemListRecord {
@@ -168,6 +191,100 @@ const inventoryServiceMethods = {
 
   async getItems(): Promise<ItemListRecord[]> {
     return structuredClone(itemStore.map(listRecord));
+  },
+
+  async getOpeningStockBaselines() {
+    return structuredClone([...openingStockBaselineStore.entries()].map(([itemId, baseline]) => ({ stockNo: itemStore.find((item) => item.id === itemId)?.sku ?? "", quantity: baseline.quantity, date: baseline.date })));
+  },
+
+  async importOpeningStock(rows: OpeningStockRow[], actorId: string) {
+    assertCan(actorId, "stock:import");
+    if (!rows.length) throw new Error("There are no valid opening stock rows to import.");
+    const seen = new Set<string>();
+    const prepared = rows.map((row) => {
+      const sku = row.stockNo.trim();
+      const key = sku.toLowerCase();
+      if (!sku || seen.has(key)) throw new Error(`Stock No. ${sku || "(blank)"} is missing or duplicated.`);
+      seen.add(key);
+      if (!row.article.trim() || !row.unit.trim() || !Number.isFinite(row.quantity) || row.quantity < 0 || !Number.isFinite(row.minimumStock) || row.minimumStock < 0 || !isIsoCalendarDate(row.stockTakingDate)) throw new Error(`Stock No. ${sku} has invalid opening stock fields.`);
+      if (row.unitValue !== undefined && (!Number.isFinite(row.unitValue) || row.unitValue < 0)) throw new Error(`Stock No. ${sku} has an invalid Unit Value.`);
+      if (row.totalValue !== undefined && (!Number.isFinite(row.totalValue) || row.totalValue < 0)) throw new Error(`Stock No. ${sku} has an invalid Total Value.`);
+      if (row.totalValue !== undefined && row.unitValue !== undefined && Math.abs(row.totalValue - row.quantity * row.unitValue) > 0.01) throw new Error(`Stock No. ${sku} Total Value does not match Quantity × Unit Value.`);
+      const item = itemStore.find((entry) => entry.sku.toLowerCase() === key);
+      const category = item ? undefined : categoryStore.find((entry) => entry.active);
+      if (!item && !category) throw new Error(`Stock No. ${sku} cannot be imported because no active category exists.`);
+      return { row, sku, item, category };
+    });
+
+    const now = new Date().toISOString();
+    const updatedItems: Item[] = [];
+    const newTransactions: Transaction[] = [];
+    for (const { row, sku, item, category } of prepared) {
+      const importedItem: Item = item
+        ? { ...item, name: row.article, unit: row.unit, minimumQuantity: row.minimumStock, reorderLevel: row.minimumStock, unitValue: row.unitValue ?? item.unitValue }
+        : { id: `ITM-${crypto.randomUUID()}`, sku, name: row.article, categoryId: category!.id, unit: row.unit, minimumQuantity: row.minimumStock, reorderLevel: row.minimumStock, unitValue: row.unitValue ?? 0, createdAt: now };
+      const before = balanceAt(importedItem.id, row.stockTakingDate);
+      const delta = row.quantity - before.quantity;
+      const direction = delta >= 0 ? "increase" : "decrease";
+      const absDelta = Math.abs(delta);
+      const unitValue = row.unitValue ?? (item ? item.unitValue : 0);
+      const signedValue = (direction === "increase" ? 1 : -1) * absDelta * unitValue;
+      const targetValue = row.unitValue === undefined ? before.value : row.quantity * row.unitValue;
+      const transaction: Transaction = {
+        id: `TXN-${crypto.randomUUID()}`, reference: `OPEN-${sku}`, type: item ? "adjustment" : "receipt", status: "posted", itemId: importedItem.id,
+        quantity: item ? absDelta : row.quantity, unitValue: row.unitValue ?? 0, adjustmentDirection: item ? direction : undefined,
+        valueAdjustment: row.unitValue === undefined ? undefined : targetValue - before.value - signedValue,
+        occurredAt: new Date(`${row.stockTakingDate}T12:00:00.000Z`).toISOString(), postedBy: actorId, attachmentIds: [], source: "opening-stock-import",
+      };
+      updatedItems.push(importedItem);
+      newTransactions.push(transaction);
+    }
+    const itemIds = new Set(updatedItems.map((item) => item.id));
+    itemStore = [...itemStore.filter((item) => !itemIds.has(item.id)), ...updatedItems];
+    transactionStore = [...transactionStore, ...newTransactions];
+    for (const { row, sku, item } of prepared) {
+      const importedItem = updatedItems.find((entry) => entry.sku.toLowerCase() === sku.toLowerCase())!;
+      const hasUnitValue = row.unitValue !== undefined || Boolean(item && item.unitValue > 0);
+      openingStockBaselineStore.set(importedItem.id, { quantity: row.quantity, date: row.stockTakingDate, source: "import", unitValue: row.unitValue ?? item?.unitValue ?? 0, costed: hasUnitValue });
+      if (hasUnitValue) costedOpeningItems.add(importedItem.id); else costedOpeningItems.delete(importedItem.id);
+    }
+    return { imported: rows.length, items: structuredClone(updatedItems) };
+  },
+
+  async importPastTransactions(rows: PastTransactionRow[], actorId: string) {
+    assertCan(actorId, "stock:import");
+    if (!rows.length) throw new Error("There are no valid past transaction rows to import.");
+    const seen = new Set<string>();
+    const sortedRows = [...rows].sort((a, b) => a.stockNo.localeCompare(b.stockNo) || a.date.localeCompare(b.date) || a.rowNumber - b.rowNumber);
+    const itemByStockNo = new Map(itemStore.map((item) => [item.sku.toLowerCase(), item]));
+    const running = new Map<string, number>();
+    for (const [itemId, baseline] of openingStockBaselineStore) {
+      const sku = itemStore.find((item) => item.id === itemId)?.sku.toLowerCase();
+      if (!sku) continue;
+      running.set(sku, baseline.quantity);
+      const priorImports = transactionStore.filter((transaction) => transaction.itemId === itemId && transaction.source === "past-transactions-import" && transaction.occurredAt.slice(0, 10) >= baseline.date).sort((a, b) => a.occurredAt.localeCompare(b.occurredAt));
+      for (const transaction of priorImports) running.set(sku, (running.get(sku) ?? 0) + (transaction.type === "receipt" ? transaction.quantity : -transaction.quantity));
+    }
+    for (const row of sortedRows) {
+      const key = row.stockNo.trim().toLowerCase();
+      const item = itemByStockNo.get(key);
+      const baseline = item && openingStockBaselineStore.get(item.id);
+      if (!item || !baseline) throw new Error(`Stock No. ${row.stockNo} has no imported opening stock record.`);
+      if (!isIsoCalendarDate(row.date) || !row.voucherNumber.trim() || !row.counterparty.trim() || !row.purpose.trim() || !Number.isFinite(row.receipts) || !Number.isFinite(row.issues) || row.receipts < 0 || row.issues < 0 || (row.receipts > 0) === (row.issues > 0) || !Number.isFinite(row.balance) || row.balance < 0) throw new Error(`Row ${row.rowNumber}: transaction fields are invalid.`);
+      if (row.date < baseline.date) throw new Error(`Row ${row.rowNumber}: transaction date is before the opening stock-taking date.`);
+      const referenceKey = `${key}:${row.voucherNumber.trim().toLowerCase()}`;
+      if (!row.voucherNumber.trim() || seen.has(referenceKey) || transactionStore.some((transaction) => transaction.itemId === item.id && transaction.reference.toLowerCase() === row.voucherNumber.trim().toLowerCase())) throw new Error(`Row ${row.rowNumber}: voucher number is missing or already recorded for ${row.stockNo}.`);
+      seen.add(referenceKey);
+      const expected = (running.get(key) ?? baseline.quantity) + row.receipts - row.issues;
+      if (Math.abs(expected - row.balance) > 0.0001) throw new Error(`Row ${row.rowNumber}: balance is ${row.balance}; expected ${expected}.`);
+      running.set(key, row.balance);
+    }
+    const imported = sortedRows.map((row) => {
+      const item = itemByStockNo.get(row.stockNo.trim().toLowerCase())!;
+      return { id: `TXN-${crypto.randomUUID()}`, reference: row.voucherNumber.trim(), type: row.receipts > 0 ? "receipt" as const : "issue" as const, status: "posted" as const, itemId: item.id, quantity: row.receipts > 0 ? row.receipts : row.issues, unitValue: item.unitValue, occurredAt: new Date(`${row.date}T12:00:00.000Z`).toISOString(), postedBy: actorId, attachmentIds: [], counterparty: row.counterparty, purpose: row.purpose, notes: row.notes || undefined, source: "past-transactions-import" as const };
+    });
+    transactionStore = [...transactionStore, ...imported];
+    return { imported: imported.length };
   },
 
   async getItem(itemId: string) {
@@ -186,7 +303,7 @@ const inventoryServiceMethods = {
   },
 
   async getPurchaseRequests(): Promise<(Omit<PurchaseRequest, "lines"> & { lines: (PurchaseRequest["lines"][number] & { itemName: string; unit: string })[]; totalEstimate?: number })[]> {
-    if (activeRole !== "head-of-stores" && activeRole !== "director-finance") throw new Error("Purchase requests are not available for this role.");
+    if (activeRole !== "head-of-stores") throw new Error("Purchase requests are not available for this role.");
     return structuredClone(purchaseRequestStore.map((request) => ({ ...request, lines: request.lines.map((line) => ({ ...line, itemName: itemStore.find((item) => item.id === line.itemId)?.name ?? "Unknown item", unit: itemStore.find((item) => item.id === line.itemId)?.unit ?? "unit" })), totalEstimate: request.lines.reduce((sum, line) => sum + line.quantity * (line.estimatedUnitCost ?? 0), 0) })));
   },
 
@@ -202,6 +319,7 @@ const inventoryServiceMethods = {
     assertCan(actorId, "transaction:reverse");
     const original = transactionStore.find((transaction) => transaction.id === transactionId);
     if (!original || original.status !== "posted" || original.type === "reversal") throw new Error("Only a posted transaction can be proposed for reversal.");
+    if (original.unserviceableRecordId) throw new Error("This movement is linked to the unserviceable register and must be corrected through its survey record.");
     if (transactionStore.some((transaction) => transaction.reversedTransactionId === transactionId) || reversalProposalStore.some((proposal) => proposal.transactionId === transactionId && proposal.status === "pending")) throw new Error("This transaction already has a reversal or pending proposal.");
     if (reason.trim().length < 5) throw new Error("Enter a reversal reason of at least five characters.");
     const proposal: ReversalProposal = { id: `RVP-${crypto.randomUUID()}`, transactionId, reference: original.reference, reason: reason.trim(), proposedBy: actorId, proposedAt: new Date().toISOString(), status: "pending" };
@@ -210,7 +328,7 @@ const inventoryServiceMethods = {
   },
 
   async reviewReversalProposal(proposalId: string, decision: "approve" | "reject", reviewerId: string): Promise<ReversalProposal> {
-    if (demoUsers.find((user) => user.id === reviewerId)?.role !== "head-of-stores") throw new Error("Only the Head of Stores can approve reversal proposals.");
+    assertHeadOfStores(reviewerId);
     const proposal = reversalProposalStore.find((entry) => entry.id === proposalId && entry.status === "pending");
     if (!proposal) throw new Error("This reversal proposal is no longer pending.");
     const original = transactionStore.find((entry) => entry.id === proposal.transactionId);
@@ -226,84 +344,99 @@ const inventoryServiceMethods = {
     return structuredClone(reviewed);
   },
 
-  async getBudgetOverview() {
-    assertFinanceDirector(demoUsers.find((entry) => entry.role === activeRole)?.id ?? "");
-    return structuredClone(budgetStore.map((budget) => { const committed = purchaseCommitments(budget.department, budget.fiscalYear); const remaining = budget.allocated - budget.spent - committed; return { ...budget, committed, remaining, available: remaining, utilization: budget.allocated ? (budget.spent + committed) / budget.allocated : 0 }; }));
+  async getBudgetOverview(): Promise<{ department: string; fiscalYear: number; allocated: number; spent: number; committed: number; remaining: number }[]> {
+    throw new Error("Budget management has been retired.");
   },
 
   async setBudgetAllocation(department: string, fiscalYear: number, allocated: number, actorId: string) {
-    assertFinanceDirector(actorId);
-    if (!department.trim() || !Number.isInteger(fiscalYear) || !Number.isFinite(allocated) || allocated < 0) throw new Error("Enter a valid department, fiscal year, and budget amount.");
-    const current = budgetStore.find((entry) => entry.department === department && entry.fiscalYear === fiscalYear);
-    const spent = current?.spent ?? 0;
-    if (allocated < spent + purchaseCommitments(department, fiscalYear)) throw new Error("Budget allocation cannot be lower than its spent and committed amount.");
-    if (current) budgetStore = budgetStore.map((entry) => entry === current ? { ...entry, allocated } : entry);
-    else budgetStore = [...budgetStore, { department: department.trim(), fiscalYear, allocated, spent: 0 }];
-    return structuredClone(budgetStore.map((budget) => { const committed = purchaseCommitments(budget.department, budget.fiscalYear); const remaining = budget.allocated - budget.spent - committed; return { ...budget, committed, remaining, available: remaining, utilization: budget.allocated ? (budget.spent + committed) / budget.allocated : 0 }; }));
+    void department; void fiscalYear; void allocated; void actorId;
+    throw new Error("Budget management has been retired.");
   },
 
   async getUserAccounts() {
-    assertFinanceDirector(demoUsers.find((entry) => entry.role === activeRole)?.id ?? "");
-    return structuredClone(demoUsers);
+    if (activeRole !== "head-of-stores") throw new Error("Only the Head of Stores can manage staff accounts.");
+    return structuredClone(demoUsers.filter((entry) => entry.role === "storekeeper" || entry.role === "department-user"));
   },
 
   async createUserAccount(input: { name: string; email: string; role: UserRole; department?: string }, actorId: string) {
-    assertFinanceDirector(actorId);
+    assertHeadOfStores(actorId);
+    if (input.role !== "storekeeper" && input.role !== "department-user") throw new Error("The Head of Stores can only grant Storekeeper or Requesting Unit access.");
     if (input.name.trim().length < 2 || !/^\S+@\S+\.\S+$/.test(input.email) || demoUsers.some((entry) => entry.email.toLowerCase() === input.email.trim().toLowerCase())) throw new Error("Enter a valid name and unique email address.");
     const account = { id: `USR-${crypto.randomUUID()}`, name: input.name.trim(), email: input.email.trim(), role: input.role, department: input.department?.trim() || undefined, active: true };
     replaceDemoUsers([...demoUsers, account]);
     return structuredClone(account);
   },
 
+  async updateUserAccount(userId: string, input: { name: string; email: string; role: UserRole; department?: string }, actorId: string) {
+    assertHeadOfStores(actorId);
+    if (input.role !== "storekeeper" && input.role !== "department-user") throw new Error("The Head of Stores can only grant Storekeeper or Requesting Unit access.");
+    if (input.name.trim().length < 2 || !/^\S+@\S+\.\S+$/.test(input.email) || demoUsers.some((entry) => entry.id !== userId && entry.email.toLowerCase() === input.email.trim().toLowerCase())) throw new Error("Enter a valid name and unique email address.");
+    const existing = demoUsers.find((entry) => entry.id === userId);
+    if (!existing) throw new Error("User account not found.");
+    if (existing.role !== "storekeeper" && existing.role !== "department-user") throw new Error("You can only manage staff working under the Head of Stores.");
+    const updated = { ...existing, name: input.name.trim(), email: input.email.trim(), role: input.role, department: input.department?.trim() || undefined };
+    replaceDemoUsers(demoUsers.map((entry) => entry.id === userId ? updated : entry));
+    return structuredClone(updated);
+  },
+
   async setUserAccountActive(userId: string, active: boolean, actorId: string) {
-    assertFinanceDirector(actorId);
+    assertHeadOfStores(actorId);
     if (userId === actorId) throw new Error("You cannot deactivate your own account.");
     const account = demoUsers.find((entry) => entry.id === userId);
     if (!account) throw new Error("User account not found.");
+    if (account.role !== "storekeeper" && account.role !== "department-user") throw new Error("You can only manage staff working under the Head of Stores.");
     replaceDemoUsers(demoUsers.map((entry) => entry.id === userId ? { ...entry, active } : entry));
     return structuredClone({ ...account, active });
   },
 
-  async createPurchaseRequest(input: { requestedBy: string; purpose: string; budgetDepartment: string; lines: { itemId: string; quantity: number }[] }): Promise<PurchaseRequest> {
+  async createPurchaseRequest(input: { requestedBy: string; purpose: string; lines: { itemId: string; quantity: number }[] }): Promise<PurchaseRequest> {
     assertCan(input.requestedBy, "purchase-request:create");
     if (input.purpose.trim().length < 5 || !input.lines.length) throw new Error("Add a purpose and at least one requested item.");
     if (new Set(input.lines.map((line) => line.itemId)).size !== input.lines.length) throw new Error("Each item can only appear once per request.");
     for (const line of input.lines) if (!itemStore.some((item) => item.id === line.itemId) || !Number.isInteger(line.quantity) || line.quantity < 1) throw new Error("Choose valid items and positive whole quantities.");
-    if (!budgetStore.some((budget) => budget.department === input.budgetDepartment && budget.fiscalYear === new Date().getFullYear())) throw new Error("Choose an available budget department for this fiscal year.");
-    const request: PurchaseRequest = { id: `PUR-${crypto.randomUUID()}`, reference: `PR-${new Date().getFullYear()}-${String(purchaseRequestStore.length + 1).padStart(3, "0")}`, requestedBy: input.requestedBy, purpose: input.purpose.trim(), budgetDepartment: input.budgetDepartment, fiscalYear: new Date().getFullYear(), status: "submitted", createdAt: new Date().toISOString(), lines: input.lines.map((line) => ({ ...line })) };
+    const now = new Date().toISOString();
+    const request: PurchaseRequest = { id: `PUR-${crypto.randomUUID()}`, reference: `PR-${new Date().getFullYear()}-${String(purchaseRequestStore.length + 1).padStart(3, "0")}`, requestedBy: input.requestedBy, purpose: input.purpose.trim(), status: "approved", createdAt: now, reviewedAt: now, reviewedBy: input.requestedBy, lines: input.lines.map((line) => ({ ...line })) };
     purchaseRequestStore = [...purchaseRequestStore, request];
     return structuredClone(request);
   },
 
   async reviewPurchaseRequest(requestId: string, input: { decision: "approve" | "reject"; estimatedUnitCosts?: number[] }, actorId: string): Promise<PurchaseRequest> {
-    assertFinanceDirector(actorId);
-    const current = purchaseRequestStore.find((request) => request.id === requestId && request.status === "submitted");
-    if (!current) throw new Error("This purchase request is no longer awaiting approval.");
-    let lines = current.lines;
-    if (input.decision === "approve") {
-      const costs = input.estimatedUnitCosts ?? [];
-      if (costs.length !== lines.length || costs.some((cost) => !Number.isFinite(cost) || cost < 0)) throw new Error("Enter a valid estimated unit cost for every purchase line.");
-      lines = lines.map((line, index) => ({ ...line, estimatedUnitCost: costs[index] }));
-      const estimate = lines.reduce((sum, line) => sum + line.quantity * (line.estimatedUnitCost ?? 0), 0);
-      const budget = budgetStore.find((entry) => entry.department === current.budgetDepartment && entry.fiscalYear === current.fiscalYear);
-      if (!budget || estimate > budget.allocated - budget.spent - purchaseCommitments(current.budgetDepartment, current.fiscalYear)) throw new Error("The estimated purchase exceeds the available budget balance.");
-    }
-    const updated: PurchaseRequest = { ...current, lines, status: input.decision === "approve" ? "approved" : "rejected", reviewedAt: new Date().toISOString(), reviewedBy: actorId };
-    purchaseRequestStore = purchaseRequestStore.map((request) => request.id === requestId ? updated : request);
-    return structuredClone(updated);
+    void requestId; void input; void actorId;
+    throw new Error("Purchase requests are approved by the Head of Stores when submitted; Finance finalisation is retired.");
   },
 
   async getOpeningStockCostQueue() {
-    return itemStore.flatMap((item) => {
+    const importedItems = new Set(openingStockBaselineStore.keys());
+    const imported = [...openingStockBaselineStore.entries()].flatMap(([itemId, baseline]) => {
+      if (baseline.source !== "import") return [];
+      const item = itemStore.find((entry) => entry.id === itemId);
+      return item ? [{ itemId, sku: item.sku, itemName: item.name, quantity: baseline.quantity, unit: item.unit, unitCost: baseline.unitValue, costed: baseline.costed }] : [];
+    });
+    const legacy = itemStore.filter((item) => !importedItems.has(item.id)).flatMap((item) => {
       const opening = transactionStore.find((transaction) => transaction.itemId === item.id && transaction.type === "receipt" && transaction.reference === `OPEN-${item.sku}`);
       return opening ? [{ itemId: item.id, sku: item.sku, itemName: item.name, quantity: opening.quantity, unit: item.unit, unitCost: opening.unitValue, costed: costedOpeningItems.has(item.id) }] : [];
     });
+    return [...imported, ...legacy];
   },
 
   async recordOpeningStockCost(itemId: string, unitCost: number, actorId: string) {
-    assertFinanceDirector(actorId);
+    assertHeadOfStores(actorId);
     if (!Number.isFinite(unitCost) || unitCost < 0) throw new Error("Enter a valid non-negative unit cost.");
     const item = itemStore.find((entry) => entry.id === itemId);
+    const baseline = openingStockBaselineStore.get(itemId);
+    if (baseline?.source === "import") {
+      if (!item) throw new Error("Opening stock entry not found.");
+      if (baseline.costed) throw new Error("This opening stock cost is already recorded. Reverse it before entering a correction.");
+      const current = balanceFor(itemId);
+      const occurredAt = new Date().toISOString();
+      const adjustment: Transaction = { id: `TXN-${crypto.randomUUID()}`, reference: `OPEN-COST-${item.sku}`, type: "adjustment", status: "posted", itemId, quantity: 0, unitValue: 0, adjustmentDirection: "increase", valueAdjustment: current.quantity * unitCost - current.value, occurredAt, postedBy: actorId, attachmentIds: [], source: "opening-stock-import" };
+      itemStore = itemStore.map((entry) => entry.id === itemId ? { ...entry, unitValue: unitCost } : entry);
+      transactionStore = [...transactionStore, adjustment];
+      openingStockBaselineStore.set(itemId, { ...baseline, unitValue: unitCost, costed: true });
+      costedOpeningItems.add(itemId);
+      extraActivities.push({ id: `OPEN-COST-${itemId}-${occurredAt}`, occurredAt, event: "Opening stock costing recorded", reference: adjustment.reference, itemId, itemName: item.name, itemCode: item.sku, categoryId: item.categoryId, categoryName: categoryStore.find((entry) => entry.id === item.categoryId)?.name ?? "Uncategorised", department: "—", quantity: current.quantity, value: current.quantity * unitCost, officer: demoUsers.find((entry) => entry.id === actorId)?.name ?? actorId, status: "costed", attachmentIds: [] });
+      return { itemId, unitCost, value: current.quantity * unitCost };
+    }
     const opening = item && transactionStore.find((transaction) => transaction.itemId === itemId && transaction.type === "receipt" && transaction.reference === `OPEN-${item.sku}`);
     if (!item || !opening) throw new Error("Opening stock entry not found.");
     if (costedOpeningItems.has(itemId)) throw new Error("This opening stock cost is already recorded. Reverse it before entering a correction.");
@@ -316,7 +449,7 @@ const inventoryServiceMethods = {
   },
 
   async reverseOpeningStockCost(itemId: string, reason: string, actorId: string) {
-    assertFinanceDirector(actorId);
+    assertHeadOfStores(actorId);
     const item = itemStore.find((entry) => entry.id === itemId);
     const opening = item && transactionStore.find((transaction) => transaction.itemId === itemId && transaction.type === "receipt" && transaction.reference === `OPEN-${item.sku}`);
     if (!item || !opening || !costedOpeningItems.has(itemId) || reason.trim().length < 5) throw new Error("Choose a costed opening stock entry and provide a reason of at least five characters.");
@@ -330,7 +463,7 @@ const inventoryServiceMethods = {
   },
 
   async recordReceiptCosts(receiptId: string, unitCosts: number[], actorId: string) {
-    assertFinanceDirector(actorId);
+    assertHeadOfStores(actorId);
     const receipt = receiptStore.find((entry) => entry.id === receiptId);
     if (!receipt?.lines?.length || receipt.purchaseType === "petty-cash" || receipt.costedAt || unitCosts.length !== receipt.lines.length || unitCosts.some((cost) => !Number.isFinite(cost) || cost < 0)) throw new Error("This receipt is not awaiting unit costing or the costs are invalid.");
     const lines = receipt.lines.map((line, index) => ({ ...line, unitCost: unitCosts[index], value: line.quantity * unitCosts[index] }));
@@ -343,7 +476,6 @@ const inventoryServiceMethods = {
     const costedAt = new Date().toISOString();
     const updated = { ...receipt, lines, costedAt };
     receiptStore = receiptStore.map((entry) => entry.id === receiptId ? updated : entry);
-    if (receipt.budgetDepartment) budgetStore = budgetStore.map((budget) => budget.department === receipt.budgetDepartment && budget.fiscalYear === receiptBudgetYear(receipt) ? { ...budget, spent: budget.spent + total } : budget);
     if (receipt.purchaseOrder) purchaseRequestStore = purchaseRequestStore.map((request) => request.reference === receipt.purchaseOrder ? { ...request, lines: request.lines.map((line) => ({ ...line, costedQuantity: Math.min(line.quantity, (line.costedQuantity ?? 0) + lines.filter((receiptLine) => receiptLine.itemId === line.itemId).reduce((sum, receiptLine) => sum + receiptLine.quantity, 0)) })) } : request);
     const first = lines[0]; const item = itemStore.find((entry) => entry.id === first.itemId);
     extraActivities.push({ id: `COST-${receipt.id}-${costedAt}`, occurredAt: costedAt, event: "Receipt costing recorded", reference: receipt.reference, itemId: first.itemId, itemName: item?.name ?? "Unknown item", itemCode: item?.sku ?? "—", categoryId: item?.categoryId, categoryName: categoryStore.find((entry) => entry.id === item?.categoryId)?.name ?? "Uncategorised", department: receipt.budgetDepartment ?? "—", quantity: lines.reduce((sum, line) => sum + line.quantity, 0), value: total, officer: demoUsers.find((entry) => entry.id === actorId)?.name ?? actorId, status: "costed", attachmentIds: [] });
@@ -351,7 +483,7 @@ const inventoryServiceMethods = {
   },
 
   async recordPettyCashAmount(receiptId: string, amount: number, actorId: string) {
-    assertFinanceDirector(actorId);
+    assertHeadOfStores(actorId);
     if (!Number.isFinite(amount) || amount < 0) throw new Error("Enter a valid non-negative petty cash amount.");
     const receipt = receiptStore.find((entry) => entry.id === receiptId && entry.purchaseType === "petty-cash");
     if (!receipt) throw new Error("Petty cash receipt not found.");
@@ -359,14 +491,13 @@ const inventoryServiceMethods = {
     const costedAt = new Date().toISOString();
     const updated = { ...receipt, pettyCashAmount: amount, costedAt };
     receiptStore = receiptStore.map((entry) => entry.id === receiptId ? updated : entry);
-    if (receipt.budgetDepartment) budgetStore = budgetStore.map((budget) => budget.department === receipt.budgetDepartment && budget.fiscalYear === new Date(receipt.receivedAt).getFullYear() ? { ...budget, spent: budget.spent + amount } : budget);
     const first = receipt.lines?.[0]; const item = itemStore.find((entry) => entry.id === first?.itemId);
     extraActivities.push({ id: `PETTY-${receipt.id}-${costedAt}`, occurredAt: costedAt, event: "Petty cash amount recorded", reference: receipt.reference, itemId: first?.itemId, itemName: item?.name ?? "Petty cash purchase", itemCode: item?.sku ?? "—", categoryId: item?.categoryId, categoryName: categoryStore.find((entry) => entry.id === item?.categoryId)?.name ?? "Uncategorised", department: receipt.budgetDepartment ?? "—", quantity: receipt.lines?.reduce((sum, line) => sum + line.quantity, 0) ?? 0, value: amount, officer: demoUsers.find((entry) => entry.id === actorId)?.name ?? actorId, status: "costed", attachmentIds: [] });
     return structuredClone(updated);
   },
 
   async reverseCostingEntry(receiptId: string, reason: string, actorId: string) {
-    assertFinanceDirector(actorId);
+    assertHeadOfStores(actorId);
     const receipt = receiptStore.find((entry) => entry.id === receiptId);
     if (!receipt?.costedAt || reason.trim().length < 5) throw new Error("Choose a costed receipt and provide a reason of at least five characters.");
     const reversedValue = receipt.purchaseType === "petty-cash" ? receipt.pettyCashAmount ?? 0 : (receipt.lines ?? []).reduce((sum, line) => sum + line.value, 0);
@@ -374,7 +505,6 @@ const inventoryServiceMethods = {
     const updated = { ...receipt, lines, pettyCashAmount: receipt.purchaseType === "petty-cash" ? undefined : receipt.pettyCashAmount, costedAt: undefined };
     receiptStore = receiptStore.map((entry) => entry.id === receiptId ? updated : entry);
     if (receipt.purchaseType !== "petty-cash") transactionStore = transactionStore.map((entry) => entry.receiptId === receiptId ? { ...entry, unitValue: 0 } : entry);
-    if (receipt.budgetDepartment) budgetStore = budgetStore.map((budget) => budget.department === receipt.budgetDepartment && budget.fiscalYear === receiptBudgetYear(receipt) ? { ...budget, spent: Math.max(0, budget.spent - reversedValue) } : budget);
     if (receipt.purchaseOrder) purchaseRequestStore = purchaseRequestStore.map((request) => request.reference === receipt.purchaseOrder ? { ...request, lines: request.lines.map((line) => ({ ...line, costedQuantity: Math.max(0, (line.costedQuantity ?? 0) - (receipt.lines ?? []).filter((receiptLine) => receiptLine.itemId === line.itemId).reduce((sum, receiptLine) => sum + receiptLine.quantity, 0)) })) } : request);
     const first = receipt.lines?.[0]; const item = itemStore.find((entry) => entry.id === first?.itemId); const occurredAt = new Date().toISOString();
     extraActivities.push({ id: `COST-REV-${receipt.id}-${occurredAt}`, occurredAt, event: "Receipt costing reversed", reference: receipt.reference, itemId: first?.itemId, itemName: item?.name ?? "Unknown item", itemCode: item?.sku ?? "—", categoryId: item?.categoryId, categoryName: categoryStore.find((entry) => entry.id === item?.categoryId)?.name ?? "Uncategorised", department: receipt.budgetDepartment ?? "—", quantity: receipt.lines?.reduce((sum, line) => sum + line.quantity, 0) ?? 0, value: reversedValue, officer: demoUsers.find((entry) => entry.id === actorId)?.name ?? actorId, status: reason.trim(), attachmentIds: [] });
@@ -409,7 +539,6 @@ const inventoryServiceMethods = {
     const purchase = input.purchaseOrder?.trim() ? purchaseRequestStore.find((request) => request.reference === input.purchaseOrder?.trim() && request.status === "approved") : undefined;
     if (input.purchaseOrder?.trim() && !purchase) throw new Error("The purchase request reference is not approved or could not be found.");
     if (input.purchaseType !== "petty-cash" && !purchase) throw new Error("Select an approved purchase request before receiving a normal purchase.");
-    if (input.purchaseType === "petty-cash" && !budgetStore.some((budget) => budget.department === input.budgetDepartment && budget.fiscalYear === new Date(input.receivedAt).getFullYear())) throw new Error("Choose a valid budget department for the petty cash purchase.");
     if (purchase) for (const line of input.lines) {
       const ordered = purchase.lines.find((entry) => entry.itemId === line.itemId);
       if (!ordered || (ordered.receivedQuantity ?? 0) + line.quantity > ordered.quantity) throw new Error("Receipt quantities cannot exceed the remaining approved purchase quantities.");
@@ -468,7 +597,7 @@ const inventoryServiceMethods = {
   },
 
   async getIssueQueue(): Promise<RequisitionView[]> {
-    if (activeRole !== "storekeeper") throw new Error("Only the Storekeeper can access the issue queue.");
+    if (activeRole !== "head-of-stores" && activeRole !== "storekeeper") throw new Error("Only Stores staff can access the issue queue.");
     return structuredClone(requisitionStore.filter((request) => request.status === "approved" || request.status === "partly-issued").sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map(requisitionView));
   },
 
@@ -572,20 +701,20 @@ const inventoryServiceMethods = {
     const voucher = issueVoucherStore.find((entry) => entry.id === voucherId);
     if (!voucher) return null;
     const request = requisitionStore.find((entry) => entry.id === voucher.requisitionId);
-    if (activeRole !== "storekeeper" && !(activeRole === "department-user" && request?.requesterId === activeUserId)) throw new Error("Issue vouchers are available only to the Storekeeper and requesting unit owner.");
+    if (activeRole !== "head-of-stores" && activeRole !== "storekeeper" && !(activeRole === "department-user" && request?.requesterId === activeUserId)) throw new Error("Issue vouchers are available only to Stores staff and the requesting unit owner.");
     const lines = voucher.lines.map((line) => { const item = itemStore.find((entry) => entry.id === line.itemId); return { ...line, itemName: item?.name ?? "Unknown item", itemCode: item?.sku ?? "—", unit: item?.unit ?? "unit" }; });
     return structuredClone({ ...voucher, requisitionReference: request?.reference ?? "—", issuerName: demoUsers.find((user) => user.id === voucher.issuedBy)?.name ?? voucher.issuedBy, lines });
   },
 
   async getIssueVoucherReference(voucherReference: string): Promise<IssueVoucher | null> {
-    if (activeRole !== "storekeeper") throw new Error("Only the Storekeeper can access issue vouchers.");
+    if (activeRole !== "head-of-stores") throw new Error("Only the Head of Stores can access issue vouchers.");
     const voucher = issueVoucherStore.find((entry) => entry.reference === voucherReference);
     return voucher ? structuredClone(voucher) : null;
   },
 
   async getIssueVouchersForRequisition(requisitionId: string): Promise<{ id: string; reference: string; issuedAt: string }[]> {
     const request = requisitionStore.find((entry) => entry.id === requisitionId);
-    const allowed = activeRole === "storekeeper" || activeRole === "head-of-stores" || (activeRole === "department-user" && request?.requesterId === activeUserId);
+    const allowed = activeRole === "head-of-stores" || activeRole === "storekeeper" || (activeRole === "department-user" && request?.requesterId === activeUserId);
     if (!allowed) throw new Error("Issue voucher references are not available for this role.");
     return structuredClone(issueVoucherStore.filter((voucher) => voucher.requisitionId === requisitionId).map(({ id, reference, issuedAt, receivedAt }) => ({ id, reference, issuedAt, receivedAt })));
   },
@@ -605,7 +734,7 @@ const inventoryServiceMethods = {
   },
 
   async getReorders(): Promise<ReorderView[]> {
-    if (activeRole !== "storekeeper" && activeRole !== "head-of-stores") throw new Error("Reorder records are not available for this role.");
+    if (activeRole !== "head-of-stores" && activeRole !== "storekeeper") throw new Error("Request tracking records are not available for this role.");
     return structuredClone(reorderStore.map(reorderView).sort((a, b) => b.requestedAt.localeCompare(a.requestedAt)));
   },
 
@@ -636,16 +765,25 @@ const inventoryServiceMethods = {
   async getNotifications(userId: string, role: UserRole): Promise<InAppNotification[]> {
     const notifications: InAppNotification[] = [];
     const now = new Date().toISOString();
-    if (role === "storekeeper") {
+    if (role === "head-of-stores") {
       for (const item of itemStore) {
         const quantity = balanceFor(item.id).quantity;
         const belowMinimum = item.minimumQuantity !== undefined && quantity < item.minimumQuantity;
         const atReorder = item.reorderLevel !== undefined && quantity <= item.reorderLevel;
         if (belowMinimum || atReorder) notifications.push({ id: `stock:${item.id}`, title: belowMinimum ? "Below minimum stock" : "Reorder level reached", message: `${item.sku} ${item.name} has ${quantity} ${item.unit} remaining.`, href: `/dashboard/inventory/${item.id}`, createdAt: now, isRead: readNotificationIds.has(`stock:${item.id}`), tone: belowMinimum ? "danger" : "warning" });
       }
-      for (const reorder of reorderStore.map(reorderView).filter((entry) => entry.overdue)) notifications.push({ id: `overdue:${reorder.id}`, title: "Reorder is overdue", message: `${reorder.itemCode} ${reorder.itemName} passed its expected delivery date.`, href: "/dashboard/reorders", createdAt: reorder.expectedDeliveryAt ?? now, isRead: readNotificationIds.has(`overdue:${reorder.id}`), tone: "danger" });
+      for (const reorder of reorderStore.map(reorderView).filter((entry) => entry.overdue)) notifications.push({ id: `overdue:${reorder.id}`, title: "Request is overdue", message: `${reorder.itemCode} ${reorder.itemName} passed its expected delivery date.`, href: "/dashboard/reorders", createdAt: reorder.expectedDeliveryAt ?? now, isRead: readNotificationIds.has(`overdue:${reorder.id}`), tone: "danger" });
       for (const request of requisitionStore.filter((entry) => entry.status === "approved" || entry.status === "partly-issued")) notifications.push({ id: `issue:${request.id}`, title: "Approved requisition ready", message: `${request.reference} for ${request.department} is ready for issue.`, href: "/dashboard/issues", createdAt: request.reviewedAt ?? request.createdAt, isRead: readNotificationIds.has(`issue:${request.id}`), tone: "info" });
+      for (const record of departmentReturnStore.filter((entry) => entry.lines.some((line) => line.status === "submitted"))) notifications.push({ id: `return:${record.id}`, title: "Department return needs inspection", message: `${record.reference} from ${record.department} is awaiting inspection.`, href: "/dashboard/returns", createdAt: record.submittedAt, isRead: readNotificationIds.has(`return:${record.id}`), tone: "info" });
       for (const record of boardSurveyStore.filter((entry) => entry.status === "approved-for-disposal")) notifications.push({ id: `survey-disposal:${record.id}`, title: "Disposal approved", message: `${record.reference} is ready for disposal posting.`, href: `/dashboard/board-of-survey/${record.id}`, createdAt: record.reviewedAt ?? record.recordedAt, isRead: readNotificationIds.has(`survey-disposal:${record.id}`), tone: "warning" });
+    }
+    if (role === "storekeeper") {
+      for (const item of itemStore) {
+        const quantity = balanceFor(item.id).quantity;
+        if (item.minimumQuantity !== undefined && quantity < item.minimumQuantity) notifications.push({ id: `stock:${item.id}`, title: "Below minimum stock", message: `${item.sku} ${item.name} has ${quantity} ${item.unit} remaining.`, href: `/dashboard/inventory/${item.id}`, createdAt: now, isRead: readNotificationIds.has(`stock:${item.id}`), tone: "warning" });
+      }
+      for (const request of requisitionStore.filter((entry) => entry.status === "approved" || entry.status === "partly-issued")) notifications.push({ id: `issue:${request.id}`, title: "Approved requisition ready", message: `${request.reference} for ${request.department} is ready for issue.`, href: "/dashboard/issues", createdAt: request.reviewedAt ?? request.createdAt, isRead: readNotificationIds.has(`issue:${request.id}`), tone: "info" });
+      for (const reorder of reorderStore.map(reorderView).filter((entry) => entry.overdue)) notifications.push({ id: `overdue:${reorder.id}`, title: "Request is overdue", message: `${reorder.itemCode} ${reorder.itemName} passed its expected delivery date.`, href: "/dashboard/reorders", createdAt: reorder.expectedDeliveryAt ?? now, isRead: readNotificationIds.has(`overdue:${reorder.id}`), tone: "warning" });
     }
     if (role === "head-of-stores") for (const record of boardSurveyStore.filter((entry) => entry.status === "under-review")) notifications.push({ id: `survey-review:${record.id}`, title: "Board of Survey review", message: `${record.reference} is ready for disposal review.`, href: `/dashboard/board-of-survey/${record.id}`, createdAt: record.recordedAt, isRead: readNotificationIds.has(`survey-review:${record.id}`), tone: "info" });
     if (role === "head-of-stores") for (const request of requisitionStore.filter((entry) => entry.status === "submitted")) notifications.push({ id: `approval:${request.id}`, title: "Requisition needs review", message: `${request.reference} was submitted by ${demoUsers.find((candidate) => candidate.id === request.requesterId)?.name ?? "a department user"}.`, href: "/dashboard/approvals", createdAt: request.createdAt, isRead: readNotificationIds.has(`approval:${request.id}`), tone: "info" });
@@ -657,34 +795,107 @@ const inventoryServiceMethods = {
     readNotificationIds.add(notificationId);
   },
 
+  async getDepartmentReturns(): Promise<DepartmentReturnView[]> {
+    if (!["department-user", "head-of-stores", "director-finance", "internal-audit"].includes(activeRole)) throw new Error("Returns are not available for this role.");
+    const records = activeRole === "department-user" ? departmentReturnStore.filter((entry) => entry.submittedBy === activeUserId) : departmentReturnStore;
+    return structuredClone(records.map(departmentReturnView).sort((a, b) => b.submittedAt.localeCompare(a.submittedAt)));
+  },
+
+  async createDepartmentReturn(input: { department: string; lines: { itemId: string; quantity: number; classification: "serviceable" | "unserviceable"; reason: string }[] }, actorId: string): Promise<DepartmentReturnView> {
+    assertCan(actorId, "return:create");
+    const actor = demoUsers.find((entry) => entry.id === actorId)!;
+    if (!actor.department || input.department.trim() !== actor.department.trim()) throw new Error("Returns must be submitted for your assigned department.");
+    if (!input.lines.length) throw new Error("Add at least one item to the return.");
+    const seen = new Set<string>();
+    const lines: DepartmentReturnLine[] = input.lines.map((line) => {
+      const item = itemStore.find((entry) => entry.id === line.itemId);
+      if (!item) throw new Error("Choose a valid inventory item.");
+      if (seen.has(item.id)) throw new Error("Each item can only appear once on a return.");
+      seen.add(item.id);
+      if (!Number.isInteger(line.quantity) || line.quantity < 1) throw new Error(`${item.name}: quantity must be a positive whole number.`);
+      if (!(line.classification === "serviceable" || line.classification === "unserviceable") || line.reason.trim().length < 5) throw new Error(`${item.name}: choose a condition and enter a reason of at least five characters.`);
+      return { id: `RET-LN-${crypto.randomUUID()}`, itemId: item.id, quantity: line.quantity, classification: line.classification, reason: line.reason.trim(), status: "submitted" };
+    });
+    const record: DepartmentReturn = { id: `RET-${crypto.randomUUID()}`, reference: `RET-${new Date().getFullYear()}-${String(departmentReturnStore.length + 1).padStart(3, "0")}`, department: actor.department, submittedBy: actorId, submittedAt: new Date().toISOString(), lines };
+    departmentReturnStore = [...departmentReturnStore, record];
+    return structuredClone(departmentReturnView(record));
+  },
+
+  async reviewDepartmentReturn(returnId: string, lineId: string, decision: "approve" | "reject", classification: "serviceable" | "unserviceable", actorId: string): Promise<DepartmentReturnView> {
+    assertCan(actorId, "return:review");
+    const record = departmentReturnStore.find((entry) => entry.id === returnId);
+    const line = record?.lines.find((entry) => entry.id === lineId);
+    if (!record || !line) throw new Error("Return line not found.");
+    if (line.status !== "submitted") throw new Error("This return line has already been reviewed.");
+    const item = itemStore.find((entry) => entry.id === line.itemId);
+    if (!item) throw new Error("The returned item no longer exists.");
+    const now = new Date().toISOString();
+    let reviewedLine: DepartmentReturnLine = { ...line, status: decision === "approve" ? "approved" : "rejected", reviewedAt: now, reviewedBy: actorId, reviewedClassification: classification };
+    if (decision === "approve" && classification === "serviceable") {
+      const transaction: Transaction = { id: `TXN-${crypto.randomUUID()}`, reference: record.reference, type: "return", status: "posted", itemId: item.id, quantity: line.quantity, unitValue: item.unitValue, occurredAt: now, postedBy: actorId, attachmentIds: [], department: record.department, counterparty: record.department, purpose: line.reason, notes: `Approved serviceable return from ${record.department}` };
+      transactionStore = [...transactionStore, transaction];
+    } else if (decision === "approve" && classification === "unserviceable") {
+      const unserviceable: UnserviceableRecord = { id: `UNS-${crypto.randomUUID()}`, reference: `UNS-${new Date().getFullYear()}-${String(unserviceableStore.length + 1).padStart(3, "0")}`, itemId: item.id, quantity: line.quantity, reason: line.reason, originDepartment: record.department, originReturnId: record.id, originReturnLineId: line.id, recordedAt: now, approvedAt: now, approvedBy: actorId, recordedBy: record.submittedBy, surveyReservedQuantity: 0, disposedQuantity: 0 };
+      unserviceableStore = [...unserviceableStore, unserviceable];
+      reviewedLine = { ...reviewedLine, unserviceableRecordId: unserviceable.id };
+    }
+    const updated: DepartmentReturn = { ...record, lines: record.lines.map((entry) => entry.id === lineId ? reviewedLine : entry) };
+    departmentReturnStore = departmentReturnStore.map((entry) => entry.id === returnId ? updated : entry);
+    return structuredClone(departmentReturnView(updated));
+  },
+
+  async getUnserviceableRegister(): Promise<UnserviceableRecordView[]> {
+    if (!["head-of-stores", "director-finance", "internal-audit"].includes(activeRole)) throw new Error("The unserviceable register is not available for this role.");
+    return structuredClone(unserviceableStore.map(unserviceableView).sort((a, b) => b.approvedAt.localeCompare(a.approvedAt)));
+  },
+
+  async recordHeldUnserviceable(input: { itemId: string; quantity: number; reason: string }, actorId: string): Promise<UnserviceableRecordView> {
+    assertCan(actorId, "unserviceable:create");
+    const item = itemStore.find((entry) => entry.id === input.itemId);
+    if (!item || !Number.isInteger(input.quantity) || input.quantity < 1 || input.quantity > balanceFor(input.itemId).quantity || input.reason.trim().length < 5) throw new Error("Choose an item with sufficient usable stock, a positive quantity, and a reason of at least five characters.");
+    const now = new Date().toISOString();
+    const recordId = `UNS-${crypto.randomUUID()}`;
+    const reference = `UNS-${new Date().getFullYear()}-${String(unserviceableStore.length + 1).padStart(3, "0")}`;
+    const transaction: Transaction = { id: `TXN-${crypto.randomUUID()}`, reference, type: "issue", status: "posted", itemId: item.id, quantity: input.quantity, unitValue: item.unitValue, occurredAt: now, postedBy: actorId, attachmentIds: [], department: "Central Stores", counterparty: "Central Stores", purpose: "Transfer to unserviceable register", notes: input.reason.trim(), unserviceableRecordId: recordId };
+    transactionStore = [...transactionStore, transaction];
+    const record: UnserviceableRecord = { id: recordId, reference, itemId: item.id, quantity: input.quantity, reason: input.reason.trim(), originDepartment: "Central Stores", recordedAt: now, approvedAt: now, approvedBy: actorId, recordedBy: actorId, surveyReservedQuantity: 0, disposedQuantity: 0 };
+    unserviceableStore = [...unserviceableStore, record];
+    return structuredClone(unserviceableView(record));
+  },
+
   async getBoardSurveys(): Promise<BoardSurveyView[]> {
-    if (!["storekeeper", "head-of-stores", "director-finance", "internal-audit"].includes(activeRole)) throw new Error("Board of Survey records are not available for this role.");
+    if (!["head-of-stores", "director-finance", "internal-audit"].includes(activeRole)) throw new Error("Board of Survey records are not available for this role.");
     return structuredClone(boardSurveyStore.map(boardSurveyView).sort((a, b) => b.recordedAt.localeCompare(a.recordedAt)));
   },
 
   async getBoardSurvey(surveyId: string): Promise<BoardSurveyView | null> {
-    if (!["storekeeper", "head-of-stores", "director-finance", "internal-audit"].includes(activeRole)) throw new Error("Board of Survey records are not available for this role.");
+    if (!["head-of-stores", "director-finance", "internal-audit"].includes(activeRole)) throw new Error("Board of Survey records are not available for this role.");
     const record = boardSurveyStore.find((entry) => entry.id === surveyId);
     return record ? structuredClone(boardSurveyView(record)) : null;
   },
 
-  async createBoardSurvey(input: { itemId: string; quantity: number; reason: string; condition: BoardSurveyCondition; serialNumbers: string[]; attachments: (Attachment & { documentType: "survey-supporting"; previewData: string })[] }, actorId: string): Promise<BoardSurveyView> {
+  async createBoardSurvey(input: { unserviceableRecordId: string; quantity: number; reason: string; serialNumbers: string[]; attachments: (Attachment & { documentType: "survey-supporting"; previewData: string })[] }, actorId: string): Promise<BoardSurveyView> {
     assertCan(actorId, "survey:create");
-    const item = itemStore.find((entry) => entry.id === input.itemId);
-    if (!item) throw new Error("Choose a valid inventory item.");
-    const balance = balanceFor(item.id);
+    const unserviceable = unserviceableStore.find((entry) => entry.id === input.unserviceableRecordId);
+    if (!unserviceable) throw new Error("Choose an approved item from the unserviceable register.");
+    const registerView = unserviceableView(unserviceable);
+    if (registerView.availableForSurvey < 1) throw new Error("This unserviceable quantity is already fully listed for survey or disposed.");
+    const item = itemStore.find((entry) => entry.id === unserviceable.itemId);
+    if (!item) throw new Error("The registered item no longer exists.");
     if (!Number.isInteger(input.quantity) || input.quantity < 1) throw new Error("Quantity must be a whole number greater than zero.");
-    if (input.quantity > balance.quantity) throw new Error("The reported quantity exceeds current stock on hand.");
+    if (input.quantity > registerView.availableForSurvey) throw new Error("The quantity exceeds the approved unserviceable balance available for survey.");
     if (input.reason.trim().length < 5) throw new Error("Describe why the item is unserviceable or obsolete.");
     const serials = input.serialNumbers.map((serial) => serial.trim());
     if (item.tracksSerialNumbers && (serials.length !== input.quantity || new Set(serials.map((serial) => serial.toLowerCase())).size !== serials.length || serials.some((serial) => !availableSerialNumbers(item.id).some((available) => available.toLowerCase() === serial.toLowerCase())))) throw new Error(`${item.name}: enter one unique available serial number per unit being surveyed.`);
     if (!item.tracksSerialNumbers && serials.length) throw new Error(`${item.name} does not use serial-number tracking.`);
-    const unitValue = balance.quantity > 0 ? balance.value / balance.quantity : 0;
+    const balance = balanceFor(item.id);
+    const unitValue = item.unitValue || (balance.quantity > 0 ? balance.value / balance.quantity : 0);
     const now = new Date().toISOString();
     const attachments = input.attachments.map((attachment) => ({ ...attachment, id: `ATT-${crypto.randomUUID()}`, uploadedAt: now }));
     attachmentStore = [...attachmentStore, ...attachments];
-    const record: BoardSurveyRecord = { id: `BSV-${crypto.randomUUID()}`, reference: `BOS-${new Date().getFullYear()}-${String(boardSurveyStore.length + 1).padStart(3, "0")}`, itemId: item.id, quantity: input.quantity, unitValue, value: input.quantity * unitValue, reason: input.reason.trim(), condition: input.condition, serialNumbers: serials, status: "recorded", recordedAt: now, recordedBy: actorId, attachmentIds: attachments.map((attachment) => attachment.id), statusHistory: [{ status: "recorded", changedAt: now, changedBy: actorId }] };
+    const record: BoardSurveyRecord = { id: `BSV-${crypto.randomUUID()}`, reference: `BOS-${new Date().getFullYear()}-${String(boardSurveyStore.length + 1).padStart(3, "0")}`, itemId: item.id, quantity: input.quantity, unitValue, value: input.quantity * unitValue, reason: input.reason.trim(), condition: "unserviceable", originDepartment: unserviceable.originDepartment, unserviceableRecordId: unserviceable.id, serialNumbers: serials, status: "recorded", recordedAt: now, recordedBy: actorId, attachmentIds: attachments.map((attachment) => attachment.id), statusHistory: [{ status: "recorded", changedAt: now, changedBy: actorId }] };
     boardSurveyStore = [...boardSurveyStore, record];
+    unserviceableStore = unserviceableStore.map((entry) => entry.id === unserviceable.id ? { ...entry, surveyReservedQuantity: entry.surveyReservedQuantity + input.quantity } : entry);
     return structuredClone(boardSurveyView(record));
   },
 
@@ -694,20 +905,21 @@ const inventoryServiceMethods = {
     if (actorRole !== role) throw new Error("The supplied role does not match the signed-in demo user.");
     const record = boardSurveyStore.find((entry) => entry.id === surveyId);
     if (!record) throw new Error("Board of Survey record not found.");
-    const allowed = (record.status === "recorded" && nextStatus === "under-review" && role === "storekeeper")
+    if (!record.unserviceableRecordId && nextStatus !== "under-review") throw new Error("Legacy survey record has no approved unserviceable-register source and cannot be listed for sale or disposal.");
+    const allowed = (record.status === "recorded" && nextStatus === "under-review" && role === "head-of-stores")
       || (record.status === "under-review" && nextStatus === "approved-for-disposal" && role === "head-of-stores")
-      || (record.status === "approved-for-disposal" && nextStatus === "disposed" && role === "storekeeper");
+      || (record.status === "approved-for-disposal" && nextStatus === "disposed" && role === "head-of-stores");
     if (!allowed) throw new Error("This role cannot make that Board of Survey status change.");
     const now = new Date().toISOString();
     let updated: BoardSurveyRecord = { ...record, status: nextStatus, statusHistory: [...record.statusHistory, { status: nextStatus, changedAt: now, changedBy: actorId }] };
     if (nextStatus === "under-review" || nextStatus === "approved-for-disposal") updated = { ...updated, reviewedAt: now, reviewedBy: actorId };
     if (nextStatus === "disposed") {
-      const balance = balanceFor(record.itemId);
-      if (record.quantity > balance.quantity) throw new Error("Available stock has changed and is below the recorded disposal quantity.");
-      const unitValue = balance.quantity > 0 ? balance.value / balance.quantity : record.unitValue;
-      const transaction: Transaction = { id: `TXN-${crypto.randomUUID()}`, reference: record.reference, type: "disposal", status: "posted", itemId: record.itemId, quantity: record.quantity, unitValue, occurredAt: now, postedBy: actorId, attachmentIds: record.attachmentIds, boardSurveyId: record.id, serialNumbers: record.serialNumbers };
+      const unserviceable = unserviceableStore.find((entry) => entry.id === record.unserviceableRecordId);
+      if (!unserviceable || record.quantity > unserviceable.surveyReservedQuantity - unserviceable.disposedQuantity) throw new Error("The approved unserviceable register quantity is no longer available for disposal.");
+      const transaction: Transaction = { id: `TXN-${crypto.randomUUID()}`, reference: record.reference, type: "disposal", status: "posted", itemId: record.itemId, quantity: record.quantity, unitValue: record.unitValue, occurredAt: now, postedBy: actorId, attachmentIds: record.attachmentIds, boardSurveyId: record.id, unserviceableRecordId: unserviceable.id, serialNumbers: record.serialNumbers, department: record.originDepartment ?? "Central Stores", counterparty: record.originDepartment ?? "Central Stores", purpose: "Dispose approved unserviceable stock", notes: record.reason };
       transactionStore = [...transactionStore, transaction];
-      updated = { ...updated, disposedAt: now, disposedBy: actorId, disposedValue: record.quantity * unitValue, disposalTransactionId: transaction.id };
+      unserviceableStore = unserviceableStore.map((entry) => entry.id === unserviceable.id ? { ...entry, disposedQuantity: entry.disposedQuantity + record.quantity } : entry);
+      updated = { ...updated, disposedAt: now, disposedBy: actorId, disposedValue: record.quantity * record.unitValue, disposalTransactionId: transaction.id };
     }
     boardSurveyStore = boardSurveyStore.map((entry) => entry.id === surveyId ? updated : entry);
     return structuredClone(boardSurveyView(updated));
@@ -768,8 +980,35 @@ const inventoryServiceMethods = {
     for (const request of requisitionStore) for (const attachment of request.attachments) addDocument(attachment.id, request.reference, "Department requisition", request.lines[0]?.itemId, request.department);
     for (const survey of boardSurveyStore) for (const attachmentId of survey.attachmentIds) addDocument(attachmentId, survey.reference, "Board of Survey evidence", survey.itemId);
     for (const transaction of transactionStore) for (const attachmentId of transaction.attachmentIds) addDocument(attachmentId, transaction.reference, `Stock ${transaction.type}`, transaction.itemId, transaction.department ?? "—");
-    const budgets = activeRole === "director-finance" ? budgetStore.map((budget) => { const committed = purchaseCommitments(budget.department, budget.fiscalYear); return { ...budget, committed, remaining: budget.allocated - budget.spent - committed }; }) : [];
-    return structuredClone({ items, receipts, requisitions: requisitionRecords, transactions, reorders, surveys, activities, documents: [...documentMap.values()], budgets });
+    return structuredClone({ items, receipts, requisitions: requisitionRecords, transactions, reorders, surveys, activities, documents: [...documentMap.values()] });
+  },
+
+  async getDashboardAnalyticsSnapshot(): Promise<DashboardAnalyticsSnapshot> {
+    if (activeRole !== "director-finance") throw new Error("Financial dashboard analytics are only available to the Finance Director.");
+    const receipts = receiptStore.map((receipt) => {
+      const row = receiptRecord(receipt);
+      return { receivedAt: row.receivedAt, purchaseType: row.purchaseType, pettyCashAmount: row.pettyCashAmount, totalValue: row.totalValue };
+    });
+    const transactions = transactionStore.filter((transaction) => transaction.status === "posted" && transaction.type === "issue").map((transaction) => {
+      const item = itemStore.find((entry) => entry.id === transaction.itemId);
+      const departmentName = transaction.department ?? (transaction.requisitionId ? requisitionStore.find((entry) => entry.id === transaction.requisitionId)?.department : undefined);
+      return { type: transaction.type, occurredAt: transaction.occurredAt, departmentName: departmentName ?? "Unassigned", itemName: item?.name ?? "Unknown item", itemCode: item?.sku ?? transaction.itemId, quantity: transaction.quantity, unitValue: transaction.unitValue };
+    });
+    return structuredClone({ receipts, transactions });
+  },
+
+  async getOperationalDashboardAnalyticsSnapshot(): Promise<OperationalDashboardAnalyticsSnapshot> {
+    if (activeRole !== "internal-audit" && activeRole !== "head-of-stores") throw new Error("Operational analytics are not available for this role.");
+    const receipts = receiptStore.map((receipt) => {
+      const row = receiptRecord(receipt);
+      return { receivedAt: row.receivedAt, receiptCount: 1 };
+    });
+    const transactions = transactionStore.filter((transaction) => transaction.status === "posted" && transaction.type === "issue").map((transaction) => {
+      const item = itemStore.find((entry) => entry.id === transaction.itemId);
+      const departmentName = transaction.department ?? (transaction.requisitionId ? requisitionStore.find((entry) => entry.id === transaction.requisitionId)?.department : undefined);
+      return { type: "issue" as const, occurredAt: transaction.occurredAt, departmentName: departmentName ?? "Unassigned", itemName: item?.name ?? "Unknown item", itemCode: item?.sku ?? transaction.itemId, quantity: transaction.quantity };
+    });
+    return structuredClone({ receipts, transactions });
   },
 
   async createCategory(input: Pick<Category, "name" | "description">, actorId: string): Promise<Category> {
@@ -789,12 +1028,14 @@ const inventoryServiceMethods = {
     const { openingQuantity, ...fields } = input;
     const item: Item = { ...fields, unitValue: 0, sku: fields.sku.trim(), name: fields.name.trim(), id: `ITM-${crypto.randomUUID()}`, createdAt: new Date().toISOString() };
     itemStore = [...itemStore, item];
+    const openingDate = new Date().toISOString();
     if (openingQuantity > 0) {
       transactionStore = [...transactionStore, {
         id: `TXN-${crypto.randomUUID()}`, reference: `OPEN-${item.sku}`, type: "receipt", status: "posted", itemId: item.id,
-        quantity: openingQuantity, unitValue: 0, occurredAt: new Date().toISOString(), postedBy: actorId, attachmentIds: [],
+        quantity: openingQuantity, unitValue: 0, occurredAt: openingDate, postedBy: actorId, attachmentIds: [],
       }];
     }
+    openingStockBaselineStore.set(item.id, { quantity: openingQuantity, date: openingDate.slice(0, 10), source: "manual", unitValue: 0, costed: false });
     return structuredClone(item);
   },
 
@@ -831,10 +1072,13 @@ export const inventoryService = new Proxy(inventoryServiceMethods, {
   get(target, property, receiver) {
     const member = Reflect.get(target, property, receiver) as unknown;
     if (typeof member !== "function") return member;
-    return async (...args: unknown[]) => roleSafeResponse(await (member as (...parameters: unknown[]) => Promise<unknown>).apply(target, args));
+    return async (...args: unknown[]) => {
+      const result = await (member as (...parameters: unknown[]) => Promise<unknown>).apply(target, args);
+      return property === "getDashboardAnalyticsSnapshot" || property === "getOperationalDashboardAnalyticsSnapshot" ? result : roleSafeResponse(result);
+    };
   },
 }) as typeof inventoryServiceMethods;
 
 export const roleHome: Record<UserRole, string> = {
-  storekeeper: "Store overview", "department-user": "Requesting unit workspace", "head-of-stores": "Stores oversight", "director-finance": "Finance Director overview", "internal-audit": "Audit overview",
+  "head-of-stores": "Stores overview", "storekeeper": "Storekeeper workspace", "department-user": "Requesting unit workspace", "director-finance": "Finance Director overview", "internal-audit": "Audit overview",
 };

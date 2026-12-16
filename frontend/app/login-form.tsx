@@ -12,11 +12,10 @@ import type { UserRole } from "../src/types/domain";
 const loginSchema = z.object({
   email: z.string().email("Enter a valid email address."),
   password: z.string().min(6, "Password must be at least six characters."),
-  role: z.enum(["storekeeper", "department-user", "head-of-stores", "director-finance", "internal-audit"]),
+  role: z.enum(["head-of-stores", "department-user", "director-finance", "internal-audit"]),
 });
 type LoginValues = z.infer<typeof loginSchema>;
 const roles: { value: UserRole; label: string }[] = [
-  { value: "storekeeper", label: "Storekeeper" },
   { value: "department-user", label: "Requesting Unit" },
   { value: "head-of-stores", label: "Head of Stores" },
   { value: "director-finance", label: "Finance Director" },
@@ -29,7 +28,7 @@ export function LoginForm() {
   const { showToast } = useToast();
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<LoginValues>({
     resolver: zodResolver(loginSchema),
-    defaultValues: { email: "", password: "", role: "storekeeper" },
+    defaultValues: { email: "", password: "", role: "head-of-stores" },
   });
   const onSubmit = (values: LoginValues) => {
     signIn(values.role);

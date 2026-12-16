@@ -33,6 +33,11 @@ test("finance and audit roles cannot perform operational stock writes", () => {
 
 test("operational roles can perform their assigned actions only", () => {
   assert.equal(canPerform("storekeeper", "receipt:create"), true);
+  assert.equal(canPerform("storekeeper", "requisition:issue"), true);
+  assert.equal(canPerform("storekeeper", "requisition:review"), false);
+  assert.equal(canPerform("storekeeper", "purchase-request:create"), false);
+  assert.equal(canPerform("head-of-stores", "receipt:create"), true);
+  assert.equal(canPerform("head-of-stores", "receipt:create"), true);
   assert.equal(canPerform("department-user", "requisition:create"), true);
   assert.equal(canPerform("head-of-stores", "requisition:review"), true);
   assert.equal(canPerform("department-user", "requisition:review"), false);
@@ -45,17 +50,26 @@ test("Head of Stores approval permission applies across requesting departments",
   assert.equal(canReviewDepartment("director-finance", "Computer Science", "Computer Science"), false);
 });
 
-test("five-role permission matrix separates requesting, store, approval and finance work", () => {
+test("five-role permission matrix separates requesting, stores, approval and read-only work", () => {
   assert.equal(canPerform("department-user", "requisition:create"), true);
   assert.equal(canPerform("department-user", "requisition:confirm-receipt"), true);
   assert.equal(canPerform("department-user", "requisition:review"), false);
   assert.equal(canPerform("head-of-stores", "requisition:review"), true);
   assert.equal(canPerform("head-of-stores", "purchase-request:create"), true);
-  assert.equal(canPerform("head-of-stores", "transaction:reverse"), false);
-  assert.equal(canPerform("storekeeper", "receipt:create"), true);
-  assert.equal(canPerform("storekeeper", "requisition:issue"), true);
-  assert.equal(canPerform("director-finance", "costing:reverse"), true);
-  assert.equal(canPerform("internal-audit", "costing:reverse"), false);
+  assert.equal(canPerform("head-of-stores", "transaction:reverse"), true);
+  assert.equal(canPerform("head-of-stores", "receipt:create"), true);
+  assert.equal(canPerform("head-of-stores", "requisition:issue"), true);
+  assert.equal(canPerform("head-of-stores", "return:review"), true);
+  for (const action of ["item:create", "item:update", "stock:import", "receipt:create", "requisition:issue", "reorder:create", "reorder:deliver"] as const) {
+    assert.equal(canPerform("storekeeper", action), true, `Storekeeper can ${action}`);
+    assert.equal(canPerform("head-of-stores", action), true, `Head retains Storekeeper permission ${action}`);
+  }
+  for (const action of ["requisition:review", "purchase-request:create", "return:review", "survey:approve-disposal", "costing:reverse"] as const) {
+    assert.equal(canPerform("storekeeper", action), false, `Storekeeper cannot ${action}`);
+    assert.equal(canPerform("head-of-stores", action), true, `Head supervises ${action}`);
+  }
+  assert.equal(canPerform("director-finance", "costing:reverse"), false);
+  assert.equal(canPerform("head-of-stores", "costing:reverse"), true);
   assert.equal(canPerform("internal-audit", "receipt:create"), false);
 });
 

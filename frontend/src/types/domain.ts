@@ -1,6 +1,6 @@
 export type UserRole =
-  | "storekeeper"
   | "department-user"
+  | "storekeeper"
   | "head-of-stores"
   | "director-finance"
   | "internal-audit";
@@ -43,6 +43,7 @@ export type Item = {
 
 export type TransactionType = "receipt" | "issue" | "disposal" | "return" | "adjustment" | "reversal";
 export type TransactionStatus = "draft" | "posted" | "reversed";
+export type TransactionSource = "opening-stock-import" | "past-transactions-import";
 
 export type Transaction = {
   id: string;
@@ -52,6 +53,7 @@ export type Transaction = {
   itemId: string;
   quantity: number;
   unitValue: number;
+  valueAdjustment?: number;
   adjustmentDirection?: "increase" | "decrease";
   occurredAt: string;
   postedBy: string;
@@ -63,7 +65,12 @@ export type Transaction = {
   department?: string;
   requisitionId?: string;
   receivingOfficer?: string;
+  counterparty?: string;
+  purpose?: string;
+  notes?: string;
+  source?: TransactionSource;
   boardSurveyId?: string;
+  unserviceableRecordId?: string;
 };
 
 export type BoardSurveyStatus = "recorded" | "under-review" | "approved-for-disposal" | "disposed";
@@ -77,6 +84,8 @@ export type BoardSurveyRecord = {
   value: number;
   reason: string;
   condition: BoardSurveyCondition;
+  originDepartment?: string;
+  unserviceableRecordId?: string;
   serialNumbers: string[];
   status: BoardSurveyStatus;
   recordedAt: string;
@@ -89,6 +98,45 @@ export type BoardSurveyRecord = {
   disposalTransactionId?: string;
   attachmentIds: string[];
   statusHistory: { status: BoardSurveyStatus; changedAt: string; changedBy: string }[];
+};
+
+export type ReturnClassification = "serviceable" | "unserviceable";
+export type ReturnLineStatus = "submitted" | "approved" | "rejected";
+export type DepartmentReturnLine = {
+  id: string;
+  itemId: string;
+  quantity: number;
+  classification: ReturnClassification;
+  reason: string;
+  status: ReturnLineStatus;
+  reviewedAt?: string;
+  reviewedBy?: string;
+  reviewedClassification?: ReturnClassification;
+  unserviceableRecordId?: string;
+};
+export type DepartmentReturn = {
+  id: string;
+  reference: string;
+  department: string;
+  submittedBy: string;
+  submittedAt: string;
+  lines: DepartmentReturnLine[];
+};
+export type UnserviceableRecord = {
+  id: string;
+  reference: string;
+  itemId: string;
+  quantity: number;
+  reason: string;
+  originDepartment: string;
+  originReturnId?: string;
+  originReturnLineId?: string;
+  recordedAt: string;
+  approvedAt: string;
+  approvedBy: string;
+  recordedBy: string;
+  surveyReservedQuantity: number;
+  disposedQuantity: number;
 };
 
 export type RequisitionStatus = "draft" | "submitted" | "approved" | "rejected" | "partly-issued" | "issued";
@@ -172,8 +220,8 @@ export type PurchaseRequest = {
   reference: string;
   requestedBy: string;
   purpose: string;
-  budgetDepartment: string;
-  fiscalYear: number;
+  budgetDepartment?: string;
+  fiscalYear?: number;
   status: PurchaseRequestStatus;
   createdAt: string;
   reviewedAt?: string;

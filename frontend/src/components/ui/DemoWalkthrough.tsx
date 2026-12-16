@@ -5,11 +5,11 @@ import { ArrowRight, Presentation } from "lucide-react";
 import type { UserRole } from "../../types/domain";
 
 const guides: Record<UserRole, { intro: string; steps: { label: string; href: string }[] }> = {
-  storekeeper: { intro: "Trace a receipt, check an overdue reorder, then review the Board of Survey queue.", steps: [{ label: "Receipts", href: "/dashboard/receipts" }, { label: "Overdue reorder", href: "/dashboard/reorders" }, { label: "Board of Survey", href: "/dashboard/board-of-survey" }] },
   "department-user": { intro: "Follow a request from submission through approval and partial issue.", steps: [{ label: "My requisitions", href: "/dashboard/requisitions" }, { label: "Submitted request", href: "/dashboard/requisitions/REQ-001" }, { label: "Partly issued request", href: "/dashboard/requisitions/REQ-003" }] },
-  "head-of-stores": { intro: "Review requisitions and supervise stores operations.", steps: [{ label: "Approval queue", href: "/dashboard/approvals" }, { label: "Board of Survey", href: "/dashboard/board-of-survey" }, { label: "Inventory", href: "/dashboard/inventory" }] },
+  "storekeeper": { intro: "Receive stock, issue approved requests and track supplier orders.", steps: [{ label: "Goods receipts", href: "/dashboard/receipts" }, { label: "Issue queue", href: "/dashboard/issues" }, { label: "Request Tracking", href: "/dashboard/reorders" }] },
+  "head-of-stores": { intro: "Review requisitions, manage stock and supervise stores operations.", steps: [{ label: "Approval queue", href: "/dashboard/approvals" }, { label: "Request Tracking", href: "/dashboard/reorders" }, { label: "Board of Survey", href: "/dashboard/board-of-survey" }] },
   "director-finance": { intro: "Review current valuation, low stock and lead-time performance.", steps: [{ label: "Finance reports", href: "/dashboard/finance" }, { label: "Stock valuation", href: "/dashboard/reports" }, { label: "Board of Survey", href: "/dashboard/board-of-survey" }] },
-  "internal-audit": { intro: "Trace a transaction and open linked evidence from the audit workspace.", steps: [{ label: "Audit dashboard", href: "/dashboard/audit" }, { label: "Item history", href: "/dashboard/inventory/ITM-001" }, { label: "Survey records", href: "/dashboard/board-of-survey" }] },
+  "internal-audit": { intro: "Review stock transactions and trace linked records in read-only mode.", steps: [{ label: "Dashboard", href: "/dashboard" }, { label: "Item history", href: "/dashboard/inventory/ITM-001" }, { label: "Survey records", href: "/dashboard/board-of-survey" }] },
 };
 
 export function DemoWalkthrough({ role }: { role: UserRole }) {

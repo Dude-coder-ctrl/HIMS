@@ -4,6 +4,7 @@ import { demoUsers } from "../src/data/mock-data";
 import { buildRoleSafeCsv } from "../src/lib/csv-export";
 import { inventoryService, setInventoryServiceRole } from "../src/lib/inventory-service";
 import type { UserRole } from "../src/types/domain";
+import { buildExpenditureTimeline, expenditureForReceipt, financePeriodBounds, selectPeriodRecords, summarizeDepartmentIssues, summarizeMostIssued } from "../src/lib/finance-analytics";
 
 const roles: UserRole[] = ["director-finance", "internal-audit", "head-of-stores", "storekeeper", "department-user"];
 const keyNames = new Set(["unitValue", "unitCost", "estimatedUnitValue", "estimatedUnitCost", "totalEstimate", "value", "stockValue", "totalValue", "disposedValue", "pettyCashAmount", "allocated", "spent", "remaining", "utilization", "committed", "available"]);
@@ -40,19 +41,19 @@ test("seeded receipt costing states match normal and petty-cash costing rules", 
 test("requisition submission, quantity reduction, partial issue, receipt confirmation and no-negative-stock rule", async () => {
   const requesterId = "USR-002";
   const headId = "USR-003";
-  const storekeeperId = "USR-001";
+  const storesUserId = "USR-001";
   setInventoryServiceRole("department-user", requesterId);
   const request = await inventoryService.createRequisition({ requesterId, department: "Computer Science", purpose: "Lab equipment replacement", status: "draft", lines: [{ itemId: "ITM-001", quantity: 3 }] });
   await inventoryService.submitDraftRequisition(request.id, requesterId);
   setInventoryServiceRole("head-of-stores", headId);
   await inventoryService.reviewRequisition(request.id, { decision: "approve", approvedQuantities: [2] }, headId);
-  setInventoryServiceRole("storekeeper", storekeeperId);
-  const firstVoucher = await inventoryService.issueRequisition(request.id, [{ quantity: 1, serialNumbers: [] }], "Kofi Asare", storekeeperId);
+  setInventoryServiceRole("head-of-stores", storesUserId);
+  const firstVoucher = await inventoryService.issueRequisition(request.id, [{ quantity: 1, serialNumbers: [] }], "Kofi Asare", storesUserId);
   assert.equal((await inventoryService.getItem("ITM-001"))?.item.quantity, 137);
   setInventoryServiceRole("department-user", requesterId);
   await inventoryService.confirmIssueVoucherReceipt(firstVoucher.id, requesterId);
-  setInventoryServiceRole("storekeeper", storekeeperId);
-  const secondVoucher = await inventoryService.issueRequisition(request.id, [{ quantity: 1, serialNumbers: [] }], "Kofi Asare", storekeeperId);
+  setInventoryServiceRole("head-of-stores", storesUserId);
+  const secondVoucher = await inventoryService.issueRequisition(request.id, [{ quantity: 1, serialNumbers: [] }], "Kofi Asare", storesUserId);
   setInventoryServiceRole("department-user", requesterId);
   await inventoryService.confirmIssueVoucherReceipt(secondVoucher.id, requesterId);
   assert.equal((await inventoryService.getIssueVoucher(firstVoucher.id))?.lines[0].quantity, 1);
@@ -67,12 +68,13 @@ test("requisition submission, quantity reduction, partial issue, receipt confirm
   assert.equal(rejection.status, "rejected");
   assert.equal(rejection.rejectionReason, "Provide the course justification.");
 
+  setInventoryServiceRole("department-user", requesterId);
   const tooLarge = await inventoryService.createRequisition({ requesterId, department: "Computer Science", purpose: "Request more than stock", status: "submitted", lines: [{ itemId: "ITM-001", quantity: 1000 }] });
   setInventoryServiceRole("head-of-stores", headId);
   await inventoryService.reviewRequisition(tooLarge.id, { decision: "approve" }, headId);
-  setInventoryServiceRole("storekeeper", storekeeperId);
+  setInventoryServiceRole("head-of-stores", storesUserId);
   const before = (await inventoryService.getItem("ITM-001"))?.item.quantity;
-  await assert.rejects(inventoryService.issueRequisition(tooLarge.id, [{ quantity: 1000, serialNumbers: [] }], "Kofi Asare", storekeeperId), /available stock/);
+  await assert.rejects(inventoryService.issueRequisition(tooLarge.id, [{ quantity: 1000, serialNumbers: [] }], "Kofi Asare", storesUserId), /available stock/);
   assert.equal((await inventoryService.getItem("ITM-001"))?.item.quantity, before);
   setInventoryServiceRole("internal-audit", "USR-006");
   await assert.rejects(inventoryService.getIssueVoucher(firstVoucher.id));
@@ -81,10 +83,10 @@ test("requisition submission, quantity reduction, partial issue, receipt confirm
 test("approved inbound reversals cannot reduce stock below zero", async () => {
   const requesterId = "USR-002";
   const headId = "USR-003";
-  const storekeeperId = "USR-001";
-  setInventoryServiceRole("storekeeper", storekeeperId);
-  await assert.rejects(inventoryService.createItem({ sku: "REV-NEGATIVE-FRACTION", name: "Invalid quantity item", categoryId: "CAT-001", unit: "each", unitValue: 0, openingQuantity: 1.5 }, storekeeperId), /non-negative whole number/);
-  const item = await inventoryService.createItem({ sku: "REV-NEGATIVE-TEST", name: "Reversal guard item", categoryId: "CAT-001", unit: "each", unitValue: 0, openingQuantity: 2 }, storekeeperId);
+  const storesUserId = "USR-001";
+  setInventoryServiceRole("head-of-stores", storesUserId);
+  await assert.rejects(inventoryService.createItem({ sku: "REV-NEGATIVE-FRACTION", name: "Invalid quantity item", categoryId: "CAT-001", unit: "each", unitValue: 0, openingQuantity: 1.5 }, storesUserId), /non-negative whole number/);
+  const item = await inventoryService.createItem({ sku: "REV-NEGATIVE-TEST", name: "Reversal guard item", categoryId: "CAT-001", unit: "each", unitValue: 0, openingQuantity: 2 }, storesUserId);
   const opening = (await inventoryService.getItem(item.id))?.transactions.find((transaction) => transaction.reference === `OPEN-${item.sku}`);
   assert.ok(opening);
 
@@ -92,73 +94,71 @@ test("approved inbound reversals cannot reduce stock below zero", async () => {
   const request = await inventoryService.createRequisition({ requesterId, department: "Computer Science", purpose: "Use reversal guard item", status: "submitted", lines: [{ itemId: item.id, quantity: 2 }] });
   setInventoryServiceRole("head-of-stores", headId);
   await inventoryService.reviewRequisition(request.id, { decision: "approve" }, headId);
-  setInventoryServiceRole("storekeeper", storekeeperId);
-  await inventoryService.issueRequisition(request.id, [{ quantity: 1, serialNumbers: [] }], "Kofi Asare", storekeeperId);
-  const proposal = await inventoryService.proposeTransactionReversal(opening!.id, "Opening stock was recorded incorrectly", storekeeperId);
+  setInventoryServiceRole("head-of-stores", storesUserId);
+  await inventoryService.issueRequisition(request.id, [{ quantity: 1, serialNumbers: [] }], "Kofi Asare", storesUserId);
+  const proposal = await inventoryService.proposeTransactionReversal(opening!.id, "Opening stock was recorded incorrectly", storesUserId);
 
   setInventoryServiceRole("head-of-stores", headId);
   await assert.rejects(inventoryService.reviewReversalProposal(proposal.id, "approve", headId), /already left stock/);
-  setInventoryServiceRole("storekeeper", storekeeperId);
+  setInventoryServiceRole("head-of-stores", storesUserId);
   assert.equal((await inventoryService.getItem(item.id))?.item.quantity, 1);
 });
 
-test("purchase approval, budget reservation, receipt costing, petty cash, reversals, auditor privacy and invoice lock", async () => {
+test("Head of Stores purchase approval, expenditure entry, reversals and auditor privacy", async () => {
   const headId = "USR-003";
-  const financeId = "USR-005";
-  const storekeeperId = "USR-001";
+  const directorId = "USR-005";
+  const storesUserId = "USR-001";
   const auditorId = "USR-006";
   const fiscalYear = new Date().getFullYear();
   setInventoryServiceRole("head-of-stores", headId);
-  const purchase = await inventoryService.createPurchaseRequest({ requestedBy: headId, purpose: "Restock stationery", budgetDepartment: "General Stores", lines: [{ itemId: "ITM-002", quantity: 2 }] });
-  const overBudget = await inventoryService.createPurchaseRequest({ requestedBy: headId, purpose: "Over budget purchase test", budgetDepartment: "General Stores", lines: [{ itemId: "ITM-002", quantity: 1 }] });
-  setInventoryServiceRole("director-finance", financeId);
-  const budgetBefore = (await inventoryService.getBudgetOverview()).find((entry) => entry.department === "General Stores" && entry.fiscalYear === fiscalYear)!;
-  await inventoryService.reviewPurchaseRequest(purchase.id, { decision: "approve", estimatedUnitCosts: [10] }, financeId);
-  await assert.rejects(inventoryService.reviewPurchaseRequest(overBudget.id, { decision: "approve", estimatedUnitCosts: [1_000_000] }, financeId), /exceeds the available budget balance/);
-  await inventoryService.reviewPurchaseRequest(overBudget.id, { decision: "reject" }, financeId);
-  const budgetReserved = (await inventoryService.getBudgetOverview()).find((entry) => entry.department === "General Stores" && entry.fiscalYear === fiscalYear)!;
-  assert.equal(budgetBefore.remaining - budgetReserved.remaining, 20);
+  const purchase = await inventoryService.createPurchaseRequest({ requestedBy: headId, purpose: "Restock stationery", lines: [{ itemId: "ITM-002", quantity: 2 }] });
+  assert.equal(purchase.status, "approved");
+  setInventoryServiceRole("director-finance", directorId);
+  await assert.rejects(inventoryService.reviewPurchaseRequest(purchase.id, { decision: "approve" }, directorId), /Finance finalisation is retired/);
 
-  setInventoryServiceRole("storekeeper", storekeeperId);
+  setInventoryServiceRole("head-of-stores", storesUserId);
   const beforeQuantity = (await inventoryService.getItem("ITM-002"))?.item.quantity ?? 0;
   const attachment = (documentType: "invoice" | "waybill", fileName: string) => ({ id: `local-${fileName}`, fileName, mimeType: "application/pdf", sizeBytes: 100, uploadedAt: new Date().toISOString(), documentType, previewData: "data:application/pdf;base64,AA==" });
   const receiptInput = { supplier: "Campus Supplies", receivedAt: new Date(Date.UTC(fiscalYear + 1, 0, 5)).toISOString(), purchaseOrder: purchase.reference, purchaseType: "normal" as const, invoiceNumber: "INV-TEST-01", waybillNumber: "WB-TEST-01", lines: [{ itemId: "ITM-002", quantity: 2, unitCost: 0, value: 0, serialNumbers: [] }], attachments: [attachment("invoice", "invoice.pdf"), attachment("waybill", "waybill.pdf")] };
-  await assert.rejects(inventoryService.createReceipt({ ...receiptInput, lines: [...receiptInput.lines, ...receiptInput.lines] }, storekeeperId), /once per receipt/);
-  await assert.rejects(inventoryService.createReceipt({ ...receiptInput, receivedAt: "not-a-date" }, storekeeperId), /valid receipt date/);
-  const receipt = await inventoryService.createReceipt(receiptInput, storekeeperId);
+  await assert.rejects(inventoryService.createReceipt({ ...receiptInput, lines: [...receiptInput.lines, ...receiptInput.lines] }, storesUserId), /once per receipt/);
+  await assert.rejects(inventoryService.createReceipt({ ...receiptInput, receivedAt: "not-a-date" }, storesUserId), /valid receipt date/);
+  const receipt = await inventoryService.createReceipt(receiptInput, storesUserId);
   assert.equal((await inventoryService.getItem("ITM-002"))?.item.quantity, beforeQuantity + 2);
   assert.equal((await inventoryService.getReceipt(receipt.id))?.costingStatus, "Awaiting costing");
 
-  setInventoryServiceRole("director-finance", financeId);
-  await inventoryService.recordReceiptCosts(receipt.id, [12], financeId);
+  setInventoryServiceRole("head-of-stores", storesUserId);
+  await inventoryService.recordReceiptCosts(receipt.id, [12], storesUserId);
+  setInventoryServiceRole("director-finance", directorId);
   const costedReceipt = await inventoryService.getReceipt(receipt.id);
   assert.equal(costedReceipt?.totalValue, 24);
   assert.equal(costedReceipt?.costingStatus, "Costed");
-  const budgetAfterCosting = (await inventoryService.getBudgetOverview()).find((entry) => entry.department === "General Stores" && entry.fiscalYear === fiscalYear)!;
-  assert.equal(budgetAfterCosting.spent, budgetReserved.spent + 24);
-  await inventoryService.reverseCostingEntry(receipt.id, "Supplier price entered incorrectly", financeId);
+  setInventoryServiceRole("head-of-stores", storesUserId);
+  await inventoryService.reverseCostingEntry(receipt.id, "Supplier price entered incorrectly", storesUserId);
   assert.equal((await inventoryService.getReceipt(receipt.id))?.costingStatus, "Awaiting costing");
-  const budgetAfterCostReversal = (await inventoryService.getBudgetOverview()).find((entry) => entry.department === "General Stores" && entry.fiscalYear === fiscalYear)!;
-  assert.equal(budgetAfterCostReversal.spent, budgetReserved.spent);
 
-  setInventoryServiceRole("storekeeper", storekeeperId);
+  setInventoryServiceRole("head-of-stores", storesUserId);
   const pettyBefore = (await inventoryService.getItem("ITM-002"))?.item.quantity ?? 0;
-  const pettyReceipt = await inventoryService.createReceipt({ supplier: "Local shop", receivedAt: new Date().toISOString(), budgetDepartment: "General Stores", purchaseType: "petty-cash", invoiceNumber: "PETTY-TEST", waybillNumber: "WB-PETTY", issueImmediately: true, department: "Computer Science", lines: [{ itemId: "ITM-002", quantity: 1, unitCost: 0, value: 0, serialNumbers: [] }], attachments: [attachment("waybill", "petty-waybill.pdf")] }, storekeeperId);
+  const pettyReceipt = await inventoryService.createReceipt({ supplier: "Local shop", receivedAt: new Date().toISOString(), purchaseType: "petty-cash", invoiceNumber: "PETTY-TEST", waybillNumber: "WB-PETTY", issueImmediately: true, department: "Computer Science", lines: [{ itemId: "ITM-002", quantity: 1, unitCost: 0, value: 0, serialNumbers: [] }], attachments: [attachment("waybill", "petty-waybill.pdf")] }, storesUserId);
   assert.equal((await inventoryService.getItem("ITM-002"))?.item.quantity, pettyBefore);
-  setInventoryServiceRole("director-finance", financeId);
-  await inventoryService.recordPettyCashAmount(pettyReceipt.id, 35, financeId);
+  setInventoryServiceRole("head-of-stores", storesUserId);
+  await inventoryService.recordPettyCashAmount(pettyReceipt.id, 35, storesUserId);
+  setInventoryServiceRole("director-finance", directorId);
   const costedPettyReceipt = await inventoryService.getReceipt(pettyReceipt.id);
   assert.equal(costedPettyReceipt?.pettyCashAmount, 35);
   assert.equal(costedPettyReceipt?.totalValue, 35);
   assert.equal(costedPettyReceipt?.lines[0].unitCost, 0);
-  await inventoryService.reverseCostingEntry(pettyReceipt.id, "Petty cash amount was duplicated", financeId);
+  setInventoryServiceRole("head-of-stores", storesUserId);
+  await inventoryService.reverseCostingEntry(pettyReceipt.id, "Petty cash amount was duplicated", storesUserId);
 
-  setInventoryServiceRole("storekeeper", storekeeperId);
-  const openingItem = await inventoryService.createItem({ sku: "OPEN-COST-TEST", name: "Opening cost test", categoryId: "CAT-001", unit: "each", unitValue: 0, openingQuantity: 4 }, storekeeperId);
-  setInventoryServiceRole("director-finance", financeId);
-  await inventoryService.recordOpeningStockCost(openingItem.id, 20, financeId);
+  setInventoryServiceRole("head-of-stores", storesUserId);
+  const openingItem = await inventoryService.createItem({ sku: "OPEN-COST-TEST", name: "Opening cost test", categoryId: "CAT-001", unit: "each", unitValue: 0, openingQuantity: 4 }, storesUserId);
+  setInventoryServiceRole("head-of-stores", storesUserId);
+  await inventoryService.recordOpeningStockCost(openingItem.id, 20, storesUserId);
+  setInventoryServiceRole("director-finance", directorId);
   assert.equal((await inventoryService.getItem(openingItem.id))?.item.stockValue, 80);
-  await inventoryService.reverseOpeningStockCost(openingItem.id, "Opening cost recorded incorrectly", financeId);
+  setInventoryServiceRole("head-of-stores", storesUserId);
+  await inventoryService.reverseOpeningStockCost(openingItem.id, "Opening cost recorded incorrectly", storesUserId);
+  setInventoryServiceRole("director-finance", directorId);
   assert.equal((await inventoryService.getItem(openingItem.id))?.item.stockValue, 0);
 
   setInventoryServiceRole("head-of-stores", headId);
@@ -188,10 +188,109 @@ test("service responses for non-finance roles omit financial fields", async () =
     const user = demoUsers.find((entry) => entry.role === role)!;
     setInventoryServiceRole(role, user.id);
     const results: unknown[] = [await inventoryService.getCatalog(), await inventoryService.getItems(), await inventoryService.getBalances(), await inventoryService.getDashboardSnapshot()];
-    if (role !== "department-user") results.push(await inventoryService.getReceipts(), await inventoryService.getBoardSurveys());
+    if (["storekeeper", "head-of-stores", "internal-audit"].includes(role)) results.push(await inventoryService.getReceipts());
+    if (["head-of-stores", "internal-audit"].includes(role)) results.push(await inventoryService.getBoardSurveys());
     if (role === "head-of-stores") results.push(await inventoryService.getPurchaseRequests());
     if (role === "department-user") results.push(await inventoryService.getMyRequisitions(user.id));
     if (role === "internal-audit") results.push(await inventoryService.getReportsSnapshot());
     assert.deepEqual(moneyKeys(results), [], `${role} response must contain quantities and descriptions only`);
+  }
+});
+
+test("Head of Stores and Audit get quantity-only dashboard analytics while Finance keeps expenditure analytics", async () => {
+  for (const [role, id] of [["head-of-stores", "USR-001"], ["internal-audit", "USR-006"]] as const) {
+    setInventoryServiceRole(role, id);
+    const analytics = await inventoryService.getOperationalDashboardAnalyticsSnapshot();
+    assert.ok(analytics.receipts.length > 0);
+    assert.ok(analytics.transactions.some((transaction) => transaction.type === "issue"));
+    assert.deepEqual(moneyKeys(analytics), []);
+  }
+  setInventoryServiceRole("director-finance", "USR-005");
+  assert.ok((await inventoryService.getDashboardAnalyticsSnapshot()).receipts.length > 0);
+  setInventoryServiceRole("storekeeper", "USR-004");
+  await assert.rejects(inventoryService.getOperationalDashboardAnalyticsSnapshot(), /not available for this role/);
+});
+
+test("Finance Director period analytics reconcile with the selected underlying records", async () => {
+  setInventoryServiceRole("director-finance", "USR-005");
+  const reports = await inventoryService.getReportsSnapshot();
+  const seedYear = Number(reports.receipts[0].receivedAt.slice(0, 4));
+  const bounds = financePeriodBounds("year", seedYear, 1, 1, "", "");
+  assert.deepEqual(financePeriodBounds("quarter", 2024, 1, 1, "", ""), { from: "2024-01-01", to: "2024-03-31" });
+  assert.deepEqual(financePeriodBounds("month", 2024, 2, 1, "", ""), { from: "2024-02-01", to: "2024-02-29" });
+  const receipts = selectPeriodRecords(reports.receipts, bounds, "receivedAt");
+  const issues = selectPeriodRecords(reports.transactions.filter((entry) => entry.type === "issue"), bounds);
+  const total = receipts.reduce((sum, receipt) => sum + expenditureForReceipt(receipt), 0);
+  const chartTotal = buildExpenditureTimeline(reports.receipts, bounds, "year").reduce((sum, point) => sum + point.expenditure, 0);
+  const departmentTotal = summarizeDepartmentIssues(issues).reduce((sum, entry) => sum + entry.value, 0);
+  const issuedValue = issues.reduce((sum, transaction) => sum + transaction.quantity * transaction.unitValue, 0);
+  assert.equal(bounds.from, `${seedYear}-01-01`);
+  assert.equal(total, chartTotal);
+  assert.equal(departmentTotal, issuedValue);
+  assert.equal(summarizeMostIssued(issues).reduce((sum, entry) => sum + entry.quantity, 0), issues.reduce((sum, transaction) => sum + transaction.quantity, 0));
+  assert.deepEqual(selectPeriodRecords(reports.receipts, { from: "2099-01-01", to: "2099-01-31" }, "receivedAt"), []);
+  assert.deepEqual(selectPeriodRecords(reports.receipts, { from: "2099-02-01", to: "2099-01-01" }, "receivedAt"), []);
+});
+
+test("complete role workflow covers enrolment, upload, request, issue, return, survey and read-only dashboards", async () => {
+  const headId = "USR-001";
+  const directorId = "USR-005";
+  const auditorId = "USR-006";
+  setInventoryServiceRole("head-of-stores", headId);
+  const departmentUser = await inventoryService.createUserAccount({ name: "Phase Four Requester", email: `phase-four-${Date.now()}@htu.edu.gh`, role: "department-user", department: "Applied Science" }, headId);
+  await assert.rejects(inventoryService.createUserAccount({ name: "Too Much Access", email: `phase-four-denied-${Date.now()}@htu.edu.gh`, role: "director-finance" }, headId), /only grant Storekeeper or Requesting Unit/);
+
+  const opening = { rowNumber: 2, stockNo: `PH4-${Date.now()}`, article: "Phase four sample material", unit: "each", quantity: 10, unitValue: undefined, totalValue: undefined, minimumStock: 2, stockTakingDate: new Date().toISOString().slice(0, 10) };
+  const imported = await inventoryService.importOpeningStock([opening], headId);
+  const importedItem = imported.items[0];
+  assert.equal((await inventoryService.getItem(importedItem.id))?.item.quantity, 10);
+  assert.ok((await inventoryService.getDashboardSnapshot()).items.some((item) => item.id === importedItem.id));
+  await assert.rejects(inventoryService.importOpeningStock([{ ...opening, stockNo: `DENY-${Date.now()}` }], directorId), /current role cannot/);
+
+  setInventoryServiceRole("department-user", departmentUser.id);
+  const dashboard = await inventoryService.getDashboardSnapshot();
+  assert.ok(dashboard.items.length > 0);
+  const requisition = await inventoryService.createRequisition({ requesterId: departmentUser.id, department: "Applied Science", purpose: "Phase four flow check", status: "submitted", lines: [{ itemId: importedItem.id, quantity: 2 }] });
+  setInventoryServiceRole("head-of-stores", headId);
+  await inventoryService.reviewRequisition(requisition.id, { decision: "approve" }, headId);
+  const voucher = await inventoryService.issueRequisition(requisition.id, [{ quantity: 2, serialNumbers: [] }], "Phase Four Requester", headId);
+  assert.equal((await inventoryService.getItem(importedItem.id))?.item.quantity, 8);
+  setInventoryServiceRole("department-user", departmentUser.id);
+  await inventoryService.confirmIssueVoucherReceipt(voucher.id, departmentUser.id);
+  const returned = await inventoryService.createDepartmentReturn({ department: "Applied Science", lines: [
+    { itemId: importedItem.id, quantity: 1, classification: "serviceable", reason: "Unused material returned" },
+    { itemId: "ITM-001", quantity: 1, classification: "unserviceable", reason: "Item damaged during use" },
+  ] }, departmentUser.id);
+  setInventoryServiceRole("head-of-stores", headId);
+  await inventoryService.reviewDepartmentReturn(returned.id, returned.lines[0].id, "approve", "serviceable", headId);
+  const approvedUnserviceable = await inventoryService.reviewDepartmentReturn(returned.id, returned.lines[1].id, "approve", "unserviceable", headId);
+  assert.equal((await inventoryService.getItem(importedItem.id))?.item.quantity, 9);
+  assert.ok(approvedUnserviceable.lines[1].unserviceableRecordId);
+  const unserviceableId = approvedUnserviceable.lines[1].unserviceableRecordId!;
+  const beforeSaleUsable = (await inventoryService.getItem("ITM-001"))?.item.quantity;
+  await assert.rejects(inventoryService.createBoardSurvey({ unserviceableRecordId: "missing-serviceable-entry", quantity: 1, reason: "Sale listing", serialNumbers: [], attachments: [] }, headId), /approved item from the unserviceable register/);
+  const survey = await inventoryService.createBoardSurvey({ unserviceableRecordId: unserviceableId, quantity: 1, reason: "Approved unserviceable item for sale", serialNumbers: [], attachments: [] }, headId);
+  assert.equal(survey.originDepartment, "Applied Science");
+  setInventoryServiceRole("director-finance", directorId);
+  await assert.rejects(inventoryService.transitionBoardSurvey(survey.id, "under-review", directorId, "director-finance"), /current role cannot/);
+  setInventoryServiceRole("head-of-stores", headId);
+  await inventoryService.transitionBoardSurvey(survey.id, "under-review", headId, "head-of-stores");
+  await inventoryService.transitionBoardSurvey(survey.id, "approved-for-disposal", headId, "head-of-stores");
+  const disposed = await inventoryService.transitionBoardSurvey(survey.id, "disposed", headId, "head-of-stores");
+  assert.equal(disposed.status, "disposed");
+  assert.equal(disposed.originDepartment, "Applied Science");
+  assert.ok(disposed.disposedAt && disposed.disposedBy);
+  assert.equal((await inventoryService.getItem("ITM-001"))?.item.quantity, beforeSaleUsable);
+  assert.equal((await inventoryService.getUnserviceableRegister()).find((entry) => entry.id === unserviceableId)?.disposedQuantity, 1);
+
+  await inventoryService.setUserAccountActive(departmentUser.id, false, headId);
+  setInventoryServiceRole("department-user", departmentUser.id);
+  await assert.rejects(inventoryService.createDepartmentReturn({ department: "Applied Science", lines: [{ itemId: importedItem.id, quantity: 1, classification: "serviceable", reason: "Disabled account" }] }, departmentUser.id), /current role cannot/);
+  for (const [role, userId] of [["director-finance", directorId], ["internal-audit", auditorId]] as const) {
+    setInventoryServiceRole(role, userId);
+    assert.ok((await inventoryService.getDashboardSnapshot()).items.length > 0);
+    assert.ok((await inventoryService.getReportsSnapshot()).transactions.length > 0);
+    await assert.rejects(inventoryService.createItem({ sku: `READONLY-${role}`, name: "Cannot write", categoryId: "CAT-001", unit: "each", unitValue: 0, openingQuantity: 0 }, userId));
+    await assert.rejects(inventoryService.recordHeldUnserviceable({ itemId: "ITM-001", quantity: 1, reason: "Cannot modify" }, userId));
   }
 });
