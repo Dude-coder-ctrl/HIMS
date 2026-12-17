@@ -11,6 +11,7 @@ export type User = {
   email: string;
   role: UserRole;
   department?: string;
+  jobTitle?: string;
   active?: boolean;
 };
 
