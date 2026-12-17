@@ -4,7 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { Archive, ChevronDown, ChevronLeft, ClipboardCheck, ClipboardList, FileBarChart, LayoutDashboard, LogOut, Menu, PackageCheck, Search, Store, Users, WalletCards, X } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useAuth } from "./AuthProvider";
 import { AuthGuard } from "./AuthGuard";
 import { NotificationCenter } from "./NotificationCenter";
@@ -47,6 +47,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const profileMenuRef = useRef<HTMLDivElement>(null);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({ Workspace: true, "Store operations": true, "Reports & oversight": true });
 
   useEffect(() => {
@@ -59,6 +60,14 @@ export function DashboardShell({ children }: { children: ReactNode }) {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [drawerOpen]);
+  useEffect(() => {
+    if (!profileOpen) return;
+    const onMouseDown = (event: MouseEvent) => {
+      if (profileMenuRef.current && !profileMenuRef.current.contains(event.target as Node)) setProfileOpen(false);
+    };
+    document.addEventListener("mousedown", onMouseDown);
+    return () => document.removeEventListener("mousedown", onMouseDown);
+  }, [profileOpen]);
 
   const toggleCollapsed = () => {
     setCollapsed((value) => {
@@ -88,7 +97,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
     <div className="shell-main">
       <header className="shell-topbar">
         <div className="topbar-left"><button className="mobile-menu-button" type="button" aria-label="Open navigation" aria-expanded={drawerOpen} onClick={() => setDrawerOpen(true)}><Menu size={20} /></button><label className="dashboard-search"><Search size={16} /><input aria-label="Search workspace" placeholder="Find anything..." /></label></div>
-        <div className="topbar-actions"><label className="role-switcher"><span>Demo role</span><select aria-label="Switch demo role" value={user?.role ?? "head-of-stores"} onChange={(event) => switchRole(event.target.value as UserRole)}>{Object.entries(roleNames).map(([role, name]) => <option key={role} value={role}>{name}</option>)}</select></label>{user && <NotificationCenter user={user} />}<div className="profile-menu-wrap"><button className="topbar-profile-button" type="button" aria-label="Open user menu" aria-expanded={profileOpen} onClick={() => setProfileOpen((open) => !open)}><span className="topbar-avatar">{initials}</span><span className="profile-button-copy"><strong>{user?.name}</strong><small>{user ? roleNames[user.role] : ""}</small></span></button>{profileOpen && <div className="profile-dropdown"><div className="profile-dropdown-identity"><strong>{user?.name}</strong><small>{user?.email}</small></div><label className="profile-mobile-role">Switch demo role<select value={user?.role ?? "head-of-stores"} onChange={(event) => switchRole(event.target.value as UserRole)}>{Object.entries(roleNames).map(([role, name]) => <option key={role} value={role}>{name}</option>)}</select></label><button type="button" onClick={leave}><LogOut size={15} /> Sign out</button></div>}</div></div>
+        <div className="topbar-actions"><label className="role-switcher"><span>Demo role</span><select aria-label="Switch demo role" value={user?.role ?? "head-of-stores"} onChange={(event) => switchRole(event.target.value as UserRole)}>{Object.entries(roleNames).map(([role, name]) => <option key={role} value={role}>{name}</option>)}</select></label>{user && <NotificationCenter user={user} />}<div className="profile-menu-wrap" ref={profileMenuRef}><button className="topbar-profile-button" type="button" aria-label="Open user menu" aria-expanded={profileOpen} onClick={() => setProfileOpen((open) => !open)}><span className="topbar-avatar">{initials}</span><span className="profile-button-copy"><strong>{user?.name}</strong><small>{user ? roleNames[user.role] : ""}</small></span></button>{profileOpen && <div className="profile-dropdown"><div className="profile-dropdown-identity"><strong>{user?.name}</strong><small>{user?.email}</small></div><label className="profile-mobile-role">Switch demo role<select value={user?.role ?? "head-of-stores"} onChange={(event) => switchRole(event.target.value as UserRole)}>{Object.entries(roleNames).map(([role, name]) => <option key={role} value={role}>{name}</option>)}</select></label><button type="button" onClick={leave}><LogOut size={15} /> Sign out</button></div>}</div></div>
       </header>
       <main id="main-content" key={`${pathname}:${user?.role ?? "signed-out"}`} className="route-content" tabIndex={-1}>{children}</main>
     </div>

@@ -108,6 +108,7 @@ export type DepartmentReturnLine = {
   quantity: number;
   classification: ReturnClassification;
   reason: string;
+  attachments?: Attachment[];
   status: ReturnLineStatus;
   reviewedAt?: string;
   reviewedBy?: string;

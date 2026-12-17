@@ -116,7 +116,7 @@ export function ReceiptForm() {
       <section className="surface receipt-section"><label className="issue-immediately-toggle"><input type="checkbox" {...form.register("issueImmediately")} /><span><strong>Receive and immediately issue to a department</strong><small>Receipt and issue transactions will be recorded together. The received quantity will not remain in store stock.</small></span></label>
         {issueImmediately && <div className="receipt-issue-department form-field"><label htmlFor="department-name">Department <span className="required-mark">*</span></label><input id="department-name" placeholder="e.g. Computer Science" {...form.register("department")} />{errors.department && <small className="field-error">{errors.department.message}</small>}</div>}
       </section>
-      <div className="receipt-form-actions"><Link className="button button-secondary" href="/dashboard/receipts">Cancel</Link><button className="primary-action" type="submit" disabled={form.formState.isSubmitting}>{form.formState.isSubmitting ? "Posting receipt..." : issueImmediately ? "Receive and issue" : "Post goods receipt"}</button></div>
+      <div className="receipt-form-actions"><Link className="button button-secondary button-cancel" href="/dashboard/receipts">Cancel</Link><button className="primary-action" type="submit" disabled={form.formState.isSubmitting}>{form.formState.isSubmitting ? "Posting receipt..." : issueImmediately ? "Receive and issue" : "Post goods receipt"}</button></div>
     </form>
   </div>;
 }

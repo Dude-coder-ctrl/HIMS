@@ -47,6 +47,8 @@ function roleSafeResponse<T>(value: T): T {
 
 export type ItemInput = Omit<Item, "id" | "createdAt" | "unitValue"> & { unitValue?: number };
 export type NewItemInput = ItemInput & { unitValue: number; openingQuantity: number };
+export const MAX_RETURN_PHOTOS_PER_ITEM = 5;
+export const MAX_RETURN_PHOTO_SIZE_BYTES = 5 * 1024 * 1024;
 export type ItemListRecord = Item & { categoryName: string; quantity: number; stockValue: number; onOrderQuantity: number };
 export type DashboardItem = ItemListRecord & { category: string; value: number };
 export type DashboardSnapshot = { items: DashboardItem[]; transactions: Transaction[]; categoryValues: { name: string; value: number }[]; requisitionCount: number };
@@ -591,6 +593,14 @@ const inventoryServiceMethods = {
     return structuredClone(requisitionStore.filter((request) => request.requesterId === requesterId).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(requisitionView));
   },
 
+  async getRequisitionsForReport(): Promise<RequisitionView[]> {
+    if (activeRole === "department-user") {
+      return structuredClone(requisitionStore.filter((request) => request.requesterId === activeUserId).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(requisitionView));
+    }
+    if (activeRole !== "head-of-stores") throw new Error("Requisition reports are not available for this role.");
+    return structuredClone(requisitionStore.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(requisitionView));
+  },
+
   async getApprovalQueue(department?: string): Promise<RequisitionView[]> {
     if (activeRole !== "head-of-stores") throw new Error("Only the Head of Stores can access the requisition approval queue.");
     return structuredClone(requisitionStore.filter((request) => request.status === "submitted" && (!department || request.department === department)).sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map(requisitionView));
@@ -802,7 +812,7 @@ const inventoryServiceMethods = {
     return structuredClone(records.map(departmentReturnView).sort((a, b) => b.submittedAt.localeCompare(a.submittedAt)));
   },
 
-  async createDepartmentReturn(input: { department: string; lines: { itemId: string; quantity: number; classification: "serviceable" | "unserviceable"; reason: string }[] }, actorId: string): Promise<DepartmentReturnView> {
+  async createDepartmentReturn(input: { department: string; lines: { itemId: string; quantity: number; classification: "serviceable" | "unserviceable"; reason: string; attachments?: Attachment[] }[] }, actorId: string): Promise<DepartmentReturnView> {
     assertCan(actorId, "return:create");
     const actor = demoUsers.find((entry) => entry.id === actorId)!;
     if (!actor.department || input.department.trim() !== actor.department.trim()) throw new Error("Returns must be submitted for your assigned department.");
@@ -815,7 +825,14 @@ const inventoryServiceMethods = {
       seen.add(item.id);
       if (!Number.isInteger(line.quantity) || line.quantity < 1) throw new Error(`${item.name}: quantity must be a positive whole number.`);
       if (!(line.classification === "serviceable" || line.classification === "unserviceable") || line.reason.trim().length < 5) throw new Error(`${item.name}: choose a condition and enter a reason of at least five characters.`);
-      return { id: `RET-LN-${crypto.randomUUID()}`, itemId: item.id, quantity: line.quantity, classification: line.classification, reason: line.reason.trim(), status: "submitted" };
+      const attachments = line.attachments ?? [];
+      if (attachments.length > MAX_RETURN_PHOTOS_PER_ITEM) throw new Error(`${item.name}: attach no more than ${MAX_RETURN_PHOTOS_PER_ITEM} photos.`);
+      const photos = attachments.map((attachment) => {
+        if (!attachment.mimeType.startsWith("image/") || attachment.mimeType === "image/svg+xml" || !attachment.previewData?.startsWith("data:" + attachment.mimeType + ";base64,")) throw new Error(`${item.name}: each attachment must be a valid image.`);
+        if (!Number.isFinite(attachment.sizeBytes) || attachment.sizeBytes < 1 || attachment.sizeBytes > MAX_RETURN_PHOTO_SIZE_BYTES) throw new Error(`${item.name}: each photo must be 5 MB or smaller.`);
+        return structuredClone(attachment);
+      });
+      return { id: `RET-LN-${crypto.randomUUID()}`, itemId: item.id, quantity: line.quantity, classification: line.classification, reason: line.reason.trim(), attachments: photos, status: "submitted" };
     });
     const record: DepartmentReturn = { id: `RET-${crypto.randomUUID()}`, reference: `RET-${new Date().getFullYear()}-${String(departmentReturnStore.length + 1).padStart(3, "0")}`, department: actor.department, submittedBy: actorId, submittedAt: new Date().toISOString(), lines };
     departmentReturnStore = [...departmentReturnStore, record];

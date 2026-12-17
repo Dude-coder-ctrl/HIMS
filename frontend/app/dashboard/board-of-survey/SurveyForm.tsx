@@ -46,7 +46,7 @@ export function SurveyForm() {
         {selected && <p className="survey-reason-box"><strong>Origin: {selected.originDepartment}</strong><br />{selected.reason}</p>}
         <label className="survey-reason"><span>Proposed sale or disposal reason <b>*</b></span><textarea rows={4} placeholder="Describe the proposed sale or disposal" {...form.register("reason")} />{errors.reason && <small className="field-error">{errors.reason.message}</small>}</label>
       </section>
-      <div className="requisition-form-actions"><Link className="button button-secondary" href="/dashboard/board-of-survey">Cancel</Link><button className="primary-action" type="submit" disabled={form.formState.isSubmitting}>{form.formState.isSubmitting ? "Submitting..." : "Submit to Board of Survey"}</button></div>
+      <div className="requisition-form-actions"><Link className="button button-secondary button-cancel" href="/dashboard/board-of-survey">Cancel</Link><button className="primary-action" type="submit" disabled={form.formState.isSubmitting}>{form.formState.isSubmitting ? "Submitting..." : "Submit to Board of Survey"}</button></div>
     </form>
   </div>;
 }
