@@ -193,6 +193,14 @@ export type ReceiptLine = {
   unitCost: number;
   value: number;
   serialNumbers: string[];
+  receiptInformation?: {
+    supplier: string;
+    receivedAt: string;
+    purchaseOrder?: string;
+    invoiceNumber?: string;
+    waybillNumber?: string;
+  };
+  attachments?: Attachment[];
 };
 
 export type Receipt = {

@@ -53,7 +53,7 @@ export type ItemListRecord = Item & { categoryName: string; quantity: number; st
 export type DashboardItem = ItemListRecord & { category: string; value: number };
 export type DashboardSnapshot = { items: DashboardItem[]; transactions: Transaction[]; categoryValues: { name: string; value: number }[]; requisitionCount: number };
 export type ReceiptInput = Omit<Receipt, "id" | "reference" | "transactionId" | "attachments"> & {
-  lines: ReceiptLine[];
+  lines: (ReceiptLine & { receiptInformation?: NonNullable<ReceiptLine["receiptInformation"]>; attachments?: (Attachment & { documentType: "invoice" | "waybill"; previewData: string })[] })[];
   attachments: (Attachment & { documentType: "invoice" | "waybill"; previewData: string })[];
   issueImmediately?: boolean;
 };
@@ -478,7 +478,18 @@ const inventoryServiceMethods = {
     const costedAt = new Date().toISOString();
     const updated = { ...receipt, lines, costedAt };
     receiptStore = receiptStore.map((entry) => entry.id === receiptId ? updated : entry);
-    if (receipt.purchaseOrder) purchaseRequestStore = purchaseRequestStore.map((request) => request.reference === receipt.purchaseOrder ? { ...request, lines: request.lines.map((line) => ({ ...line, costedQuantity: Math.min(line.quantity, (line.costedQuantity ?? 0) + lines.filter((receiptLine) => receiptLine.itemId === line.itemId).reduce((sum, receiptLine) => sum + receiptLine.quantity, 0)) })) } : request);
+    const purchaseQuantities = new Map<string, Map<string, number>>();
+    for (const line of lines) {
+      const reference = line.receiptInformation?.purchaseOrder ?? receipt.purchaseOrder;
+      if (!reference) continue;
+      const quantities = purchaseQuantities.get(reference) ?? new Map<string, number>();
+      quantities.set(line.itemId, (quantities.get(line.itemId) ?? 0) + line.quantity);
+      purchaseQuantities.set(reference, quantities);
+    }
+    if (purchaseQuantities.size) purchaseRequestStore = purchaseRequestStore.map((request) => {
+      const quantities = purchaseQuantities.get(request.reference);
+      return quantities ? { ...request, lines: request.lines.map((line) => ({ ...line, costedQuantity: Math.min(line.quantity, (line.costedQuantity ?? 0) + (quantities.get(line.itemId) ?? 0)) })) } : request;
+    });
     const first = lines[0]; const item = itemStore.find((entry) => entry.id === first.itemId);
     extraActivities.push({ id: `COST-${receipt.id}-${costedAt}`, occurredAt: costedAt, event: "Receipt costing recorded", reference: receipt.reference, itemId: first.itemId, itemName: item?.name ?? "Unknown item", itemCode: item?.sku ?? "—", categoryId: item?.categoryId, categoryName: categoryStore.find((entry) => entry.id === item?.categoryId)?.name ?? "Uncategorised", department: receipt.budgetDepartment ?? "—", quantity: lines.reduce((sum, line) => sum + line.quantity, 0), value: total, officer: demoUsers.find((entry) => entry.id === actorId)?.name ?? actorId, status: "costed", attachmentIds: [] });
     return structuredClone(updated);
@@ -507,7 +518,18 @@ const inventoryServiceMethods = {
     const updated = { ...receipt, lines, pettyCashAmount: receipt.purchaseType === "petty-cash" ? undefined : receipt.pettyCashAmount, costedAt: undefined };
     receiptStore = receiptStore.map((entry) => entry.id === receiptId ? updated : entry);
     if (receipt.purchaseType !== "petty-cash") transactionStore = transactionStore.map((entry) => entry.receiptId === receiptId ? { ...entry, unitValue: 0 } : entry);
-    if (receipt.purchaseOrder) purchaseRequestStore = purchaseRequestStore.map((request) => request.reference === receipt.purchaseOrder ? { ...request, lines: request.lines.map((line) => ({ ...line, costedQuantity: Math.max(0, (line.costedQuantity ?? 0) - (receipt.lines ?? []).filter((receiptLine) => receiptLine.itemId === line.itemId).reduce((sum, receiptLine) => sum + receiptLine.quantity, 0)) })) } : request);
+    const reversedPurchaseQuantities = new Map<string, Map<string, number>>();
+    for (const line of receipt.lines ?? []) {
+      const reference = line.receiptInformation?.purchaseOrder ?? receipt.purchaseOrder;
+      if (!reference) continue;
+      const quantities = reversedPurchaseQuantities.get(reference) ?? new Map<string, number>();
+      quantities.set(line.itemId, (quantities.get(line.itemId) ?? 0) + line.quantity);
+      reversedPurchaseQuantities.set(reference, quantities);
+    }
+    if (reversedPurchaseQuantities.size) purchaseRequestStore = purchaseRequestStore.map((request) => {
+      const quantities = reversedPurchaseQuantities.get(request.reference);
+      return quantities ? { ...request, lines: request.lines.map((line) => ({ ...line, costedQuantity: Math.max(0, (line.costedQuantity ?? 0) - (quantities.get(line.itemId) ?? 0)) })) } : request;
+    });
     const first = receipt.lines?.[0]; const item = itemStore.find((entry) => entry.id === first?.itemId); const occurredAt = new Date().toISOString();
     extraActivities.push({ id: `COST-REV-${receipt.id}-${occurredAt}`, occurredAt, event: "Receipt costing reversed", reference: receipt.reference, itemId: first?.itemId, itemName: item?.name ?? "Unknown item", itemCode: item?.sku ?? "—", categoryId: item?.categoryId, categoryName: categoryStore.find((entry) => entry.id === item?.categoryId)?.name ?? "Uncategorised", department: receipt.budgetDepartment ?? "—", quantity: receipt.lines?.reduce((sum, line) => sum + line.quantity, 0) ?? 0, value: reversedValue, officer: demoUsers.find((entry) => entry.id === actorId)?.name ?? actorId, status: reason.trim(), attachmentIds: [] });
     return structuredClone(updated);
@@ -519,10 +541,10 @@ const inventoryServiceMethods = {
     if (!receipt) return null;
     const record = receiptRecord(receipt);
     const transactionRecords = transactionStore.filter((transaction) => transaction.receiptId === receipt.id || transaction.id === receipt.transactionId).sort((a, b) => a.occurredAt.localeCompare(b.occurredAt));
-    const lines = receipt.lines ?? transactionRecords.filter((transaction) => transaction.type === "receipt").map((transaction) => ({ itemId: transaction.itemId, quantity: transaction.quantity, unitCost: transaction.unitValue, value: transaction.quantity * transaction.unitValue, serialNumbers: transaction.serialNumbers ?? [] }));
+    const lines: ReceiptLine[] = receipt.lines ?? transactionRecords.filter((transaction) => transaction.type === "receipt").map((transaction) => ({ itemId: transaction.itemId, quantity: transaction.quantity, unitCost: transaction.unitValue, value: transaction.quantity * transaction.unitValue, serialNumbers: transaction.serialNumbers ?? [] }));
     const enrichedLines = lines.map((line) => {
       const item = itemStore.find((entry) => entry.id === line.itemId);
-      return { ...line, itemName: item?.name ?? "Unknown item", itemCode: item?.sku ?? "—", unit: item?.unit ?? "unit" };
+      return { ...line, attachments: line.attachments?.map((attachment) => attachmentStore.find((entry) => entry.id === attachment.id) ?? attachment), itemName: item?.name ?? "Unknown item", itemCode: item?.sku ?? "—", unit: item?.unit ?? "unit" };
     });
     const attachments = receipt.attachments.map((attachment) => attachmentStore.find((entry) => entry.id === attachment.id) ?? attachment);
     return structuredClone({ ...record, lines: enrichedLines, attachments, transactions: transactionRecords });
@@ -530,23 +552,28 @@ const inventoryServiceMethods = {
 
   async createReceipt(input: ReceiptInput, actorId: string): Promise<Receipt> {
     assertCan(actorId, "receipt:create");
-    const receivedDate = new Date(input.receivedAt);
-    if (!Number.isFinite(receivedDate.getTime())) throw new Error("Enter a valid receipt date.");
-    if (!input.supplier.trim()) throw new Error("Enter a supplier name.");
-    if (!input.invoiceNumber?.trim() && !input.waybillNumber?.trim()) throw new Error("Enter an invoice number, a waybill number, or both.");
-    if (!input.attachments.some((attachment) => attachment.documentType === "invoice" || attachment.documentType === "waybill")) throw new Error("Attach an invoice or waybill document before posting the receipt.");
-    if (!input.lines.length) throw new Error("Add at least one receipt line.");
-    if (new Set(input.lines.map((line) => line.itemId)).size !== input.lines.length) throw new Error("Each item can only appear once per receipt.");
+    const receiptLines: (ReceiptLine & { receiptInformation: NonNullable<ReceiptLine["receiptInformation"]>; attachments: ReceiptInput["attachments"] })[] = input.lines.map((line) => ({ ...line, receiptInformation: line.receiptInformation ?? { supplier: input.supplier, receivedAt: input.receivedAt, purchaseOrder: input.purchaseOrder, invoiceNumber: input.invoiceNumber, waybillNumber: input.waybillNumber }, attachments: (line.attachments as ReceiptInput["attachments"] | undefined) ?? input.attachments }));
+    if (!receiptLines.length) throw new Error("Add at least one receipt line.");
+    if (new Set(receiptLines.map((line) => line.itemId)).size !== receiptLines.length) throw new Error("Each item can only appear once per receipt.");
     if (input.issueImmediately && !input.department?.trim()) throw new Error("Enter a department for quick receive-and-issue.");
-    const purchase = input.purchaseOrder?.trim() ? purchaseRequestStore.find((request) => request.reference === input.purchaseOrder?.trim() && request.status === "approved") : undefined;
-    if (input.purchaseOrder?.trim() && !purchase) throw new Error("The purchase request reference is not approved or could not be found.");
-    if (input.purchaseType !== "petty-cash" && !purchase) throw new Error("Select an approved purchase request before receiving a normal purchase.");
-    if (purchase) for (const line of input.lines) {
-      const ordered = purchase.lines.find((entry) => entry.itemId === line.itemId);
-      if (!ordered || (ordered.receivedQuantity ?? 0) + line.quantity > ordered.quantity) throw new Error("Receipt quantities cannot exceed the remaining approved purchase quantities.");
-    }
+    const linePurchases = new Map<string, PurchaseRequest>();
     const seenSerials = new Set<string>();
-    for (const line of input.lines) {
+    for (const line of receiptLines) {
+      const details = line.receiptInformation;
+      if (!details || !details.supplier.trim()) throw new Error("Enter a supplier for every received item.");
+      const receivedDate = new Date(details.receivedAt);
+      if (!Number.isFinite(receivedDate.getTime())) throw new Error("Enter a valid receipt date for every received item.");
+      if (!details.invoiceNumber?.trim() && !details.waybillNumber?.trim()) throw new Error("Enter an invoice or waybill number for every received item.");
+      if (!line.attachments?.some((attachment) => attachment.documentType === "invoice" || attachment.documentType === "waybill")) throw new Error("Attach at least one invoice or waybill document to every received item.");
+      const purchaseOrder = details.purchaseOrder?.trim();
+      const purchase = purchaseOrder ? purchaseRequestStore.find((request) => request.reference === purchaseOrder && request.status === "approved") : undefined;
+      if (purchaseOrder && !purchase) throw new Error(`Purchase request ${purchaseOrder} is not approved or could not be found.`);
+      if (input.purchaseType !== "petty-cash" && !purchase) throw new Error("Enter an approved purchase request for every normal purchase item.");
+      if (purchase) {
+        const ordered = purchase.lines.find((entry) => entry.itemId === line.itemId);
+        if (!ordered || (ordered.receivedQuantity ?? 0) + line.quantity > ordered.quantity) throw new Error("Receipt quantities cannot exceed the remaining approved purchase quantities.");
+        linePurchases.set(line.itemId, purchase);
+      }
       const item = itemStore.find((entry) => entry.id === line.itemId);
       if (!item) throw new Error("A selected item could not be found.");
       if (!Number.isInteger(line.quantity) || line.quantity < 1) throw new Error("Receipt quantities must be valid positive whole numbers.");
@@ -560,27 +587,39 @@ const inventoryServiceMethods = {
       }
     }
     const now = new Date().toISOString();
-    const attachmentRecords = input.attachments.map((attachment) => ({ ...attachment, id: `ATT-${crypto.randomUUID()}`, uploadedAt: now }));
+    const lineAttachmentRecords = new Map<string, (Attachment & { previewData?: string })[]>();
+    for (const line of receiptLines) lineAttachmentRecords.set(line.itemId, (line.attachments ?? []).map((attachment) => ({ ...attachment, id: `ATT-${crypto.randomUUID()}`, uploadedAt: now })));
+    const attachmentRecords = [...lineAttachmentRecords.values()].flat();
     attachmentStore = [...attachmentStore, ...attachmentRecords];
     const id = `RCT-${crypto.randomUUID()}`;
-    const reference = `GRN-${receivedDate.getFullYear()}-${String(receiptStore.length + 1).padStart(3, "0")}`;
-    const postedLines = input.lines.map((line) => ({ ...line, unitCost: 0, value: 0, serialNumbers: line.serialNumbers.map((serial) => serial.trim()) }));
-    if (purchase) {
-      purchaseRequestStore = purchaseRequestStore.map((request) => request.reference === purchase.reference ? {
-        ...request,
-        lines: request.lines.map((line) => ({ ...line, receivedQuantity: (line.receivedQuantity ?? 0) + postedLines.filter((received) => received.itemId === line.itemId).reduce((sum, received) => sum + received.quantity, 0) })),
-      } : request);
+    const firstReceiptDate = new Date(receiptLines[0].receiptInformation.receivedAt);
+    const reference = `GRN-${firstReceiptDate.getFullYear()}-${String(receiptStore.length + 1).padStart(3, "0")}`;
+    const postedLines = receiptLines.map((line) => ({ ...line, unitCost: 0, value: 0, serialNumbers: line.serialNumbers.map((serial) => serial.trim()), attachments: (lineAttachmentRecords.get(line.itemId) ?? []).map(({ previewData, ...attachment }) => { void previewData; return attachment; }) }));
+    const receivedByPurchase = new Map<string, Map<string, number>>();
+    for (const line of postedLines) {
+      const purchase = linePurchases.get(line.itemId);
+      if (!purchase) continue;
+      const quantities = receivedByPurchase.get(purchase.reference) ?? new Map<string, number>();
+      quantities.set(line.itemId, (quantities.get(line.itemId) ?? 0) + line.quantity);
+      receivedByPurchase.set(purchase.reference, quantities);
     }
+    if (receivedByPurchase.size) purchaseRequestStore = purchaseRequestStore.map((request) => {
+      const quantities = receivedByPurchase.get(request.reference);
+      return quantities ? { ...request, lines: request.lines.map((line) => ({ ...line, receivedQuantity: (line.receivedQuantity ?? 0) + (quantities.get(line.itemId) ?? 0) })) } : request;
+    });
     const transactions: Transaction[] = [];
     for (const [index, line] of postedLines.entries()) {
-      transactions.push({ id: `TXN-${crypto.randomUUID()}`, reference: `${reference}-${index + 1}`, type: "receipt", status: "posted", itemId: line.itemId, quantity: line.quantity, unitValue: line.unitCost, occurredAt: receivedDate.toISOString(), postedBy: actorId, attachmentIds: attachmentRecords.map((attachment) => attachment.id), receiptId: id, serialNumbers: line.serialNumbers });
-      if (input.issueImmediately && input.department?.trim()) transactions.push({ id: `TXN-${crypto.randomUUID()}`, reference: `${reference}-ISS-${index + 1}`, type: "issue", status: "posted", itemId: line.itemId, quantity: line.quantity, unitValue: line.unitCost, occurredAt: receivedDate.toISOString(), postedBy: actorId, attachmentIds: [], receiptId: id, serialNumbers: line.serialNumbers, department: input.department.trim() });
+      const receivedAt = new Date(line.receiptInformation.receivedAt).toISOString();
+      const attachments = line.attachments ?? [];
+      transactions.push({ id: `TXN-${crypto.randomUUID()}`, reference: `${reference}-${index + 1}`, type: "receipt", status: "posted", itemId: line.itemId, quantity: line.quantity, unitValue: line.unitCost, occurredAt: receivedAt, postedBy: actorId, attachmentIds: attachments.map((attachment) => attachment.id), receiptId: id, serialNumbers: line.serialNumbers });
+      if (input.issueImmediately && input.department?.trim()) transactions.push({ id: `TXN-${crypto.randomUUID()}`, reference: `${reference}-ISS-${index + 1}`, type: "issue", status: "posted", itemId: line.itemId, quantity: line.quantity, unitValue: line.unitCost, occurredAt: receivedAt, postedBy: actorId, attachmentIds: [], receiptId: id, serialNumbers: line.serialNumbers, department: input.department.trim() });
     }
     transactionStore = [...transactionStore, ...transactions];
+    const firstLine = postedLines[0]; const firstInfo = firstLine.receiptInformation; const firstPurchase = linePurchases.get(firstLine.itemId);
     const receipt: Receipt = {
-      id, reference, supplier: input.supplier.trim(), purchaseOrder: input.purchaseOrder?.trim() || undefined, receivedAt: receivedDate.toISOString(),
-      invoiceNumber: input.invoiceNumber?.trim() || undefined, waybillNumber: input.waybillNumber?.trim() || undefined,
-      purchaseType: input.purchaseType, lines: postedLines, transactionId: transactions[0].id, budgetDepartment: purchase?.budgetDepartment ?? input.budgetDepartment,
+      id, reference, supplier: firstInfo.supplier.trim(), purchaseOrder: firstInfo.purchaseOrder?.trim() || undefined, receivedAt: firstReceiptDate.toISOString(),
+      invoiceNumber: firstInfo.invoiceNumber?.trim() || undefined, waybillNumber: firstInfo.waybillNumber?.trim() || undefined,
+      purchaseType: input.purchaseType, lines: postedLines, transactionId: transactions[0].id, budgetDepartment: firstPurchase?.budgetDepartment ?? input.budgetDepartment,
       attachments: attachmentRecords.map(({ previewData, ...attachment }) => { void previewData; return attachment; }),
       department: input.issueImmediately ? input.department?.trim() : undefined,
     };
@@ -807,7 +846,7 @@ const inventoryServiceMethods = {
   },
 
   async getDepartmentReturns(): Promise<DepartmentReturnView[]> {
-    if (!["department-user", "head-of-stores", "director-finance", "internal-audit"].includes(activeRole)) throw new Error("Returns are not available for this role.");
+    if (!["department-user", "storekeeper", "head-of-stores", "director-finance", "internal-audit"].includes(activeRole)) throw new Error("Returns are not available for this role.");
     const records = activeRole === "department-user" ? departmentReturnStore.filter((entry) => entry.submittedBy === activeUserId) : departmentReturnStore;
     return structuredClone(records.map(departmentReturnView).sort((a, b) => b.submittedAt.localeCompare(a.submittedAt)));
   },
@@ -840,10 +879,12 @@ const inventoryServiceMethods = {
   },
 
   async reviewDepartmentReturn(returnId: string, lineId: string, decision: "approve" | "reject", classification: "serviceable" | "unserviceable", actorId: string): Promise<DepartmentReturnView> {
-    assertCan(actorId, "return:review");
+    if (activeRole === "storekeeper") assertCan(actorId, "return:receive");
+    else assertCan(actorId, "return:review");
     const record = departmentReturnStore.find((entry) => entry.id === returnId);
     const line = record?.lines.find((entry) => entry.id === lineId);
     if (!record || !line) throw new Error("Return line not found.");
+    if (activeRole === "storekeeper" && (decision !== "approve" || classification !== "serviceable" || line.classification !== "serviceable")) throw new Error("Storekeepers can only receive returns classified as serviceable by the department.");
     if (line.status !== "submitted") throw new Error("This return line has already been reviewed.");
     const item = itemStore.find((entry) => entry.id === line.itemId);
     if (!item) throw new Error("The returned item no longer exists.");

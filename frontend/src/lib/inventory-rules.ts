@@ -20,6 +20,7 @@ export type InventoryAction =
   | "survey:dispose"
   | "return:create"
   | "return:review"
+  | "return:receive"
   | "unserviceable:create"
   | "transaction:reverse"
   | "costing:reverse";
@@ -54,6 +55,7 @@ const permissionMap: Record<InventoryAction, UserRole[]> = {
   "survey:dispose": ["head-of-stores"],
   "return:create": ["department-user"],
   "return:review": ["head-of-stores"],
+  "return:receive": ["storekeeper"],
   "unserviceable:create": ["head-of-stores"],
   "transaction:reverse": ["head-of-stores"],
   "costing:reverse": ["head-of-stores"],
