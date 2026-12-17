@@ -28,6 +28,7 @@ const navGroups: NavGroup[] = [
     { label: "Department returns", href: "/dashboard/returns", icon: PackageCheck, roles: allRoles },
     { label: "Unserviceable Register", href: "/dashboard/unserviceable", icon: Archive, roles: ["head-of-stores", "director-finance", "internal-audit"] },
     { label: "Request Tracking", href: "/dashboard/reorders", icon: PackageCheck, roles: storeTeam },
+    { label: "Reports", href: "/dashboard/reports", icon: FileBarChart, roles: ["storekeeper"] },
     { label: "Board of Survey", href: "/dashboard/board-of-survey", icon: ClipboardCheck, roles: ["head-of-stores", "director-finance", "internal-audit"] },
   ] },
   { label: "Reports & oversight", links: [

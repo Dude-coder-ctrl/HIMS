@@ -1246,3 +1246,107 @@ body .finance-period-stats .finance-expenditure-total {
   .app-shell .reorder-delivery-action button { width: 100%; }
   .app-shell .reorder-record-count { font-size: 12px; }
 }
+
+/* Storekeeper reports */
+.app-shell .storekeeper-reports-page { width: 100%; max-width: 1500px; margin: 0 auto; gap: 20px; text-transform: none; }
+.app-shell .storekeeper-reports-heading { align-items: flex-end; }
+.app-shell .storekeeper-reports-heading > div { display: grid; gap: 5px; }
+.app-shell .storekeeper-reports-heading > div > p:last-child { margin: 0; color: #6f7e92; font-size: 15px !important; line-height: 1.5; }
+.app-shell .storekeeper-report-export { min-height: 42px; display: inline-flex; flex: none; align-items: center; gap: 8px; padding: 0 15px; border-radius: 8px; font-size: 14px !important; }
+.storekeeper-report-sample-note { display: flex; align-items: center; gap: 9px; color: #64748b; font-size: 13px; line-height: 1.5; }
+.storekeeper-report-sample-note > span { flex: none; padding: 4px 8px; border-radius: 999px; background: #fff5df; color: #89621a; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.storekeeper-report-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.storekeeper-report-summary article { min-width: 0; min-height: 126px; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 18px; border: 1px solid #e3e9f2; border-top: 3px solid #6e8bd0; border-radius: 10px; background: #fff; box-shadow: 0 3px 12px #1633650c; }
+.storekeeper-report-summary article[data-tone="green"] { border-top-color: #55a67e; }
+.storekeeper-report-summary article[data-tone="purple"] { border-top-color: #9380ce; }
+.storekeeper-report-summary article[data-tone="amber"] { border-top-color: #d6a047; }
+.storekeeper-report-summary article > div { min-width: 0; display: grid; gap: 5px; }
+.storekeeper-report-summary article > div > span { color: #5f7089; font-size: 14px; font-weight: 550; }
+.storekeeper-report-summary article strong { color: #17263b; font-size: 30px; font-weight: 700; line-height: 1.1; }
+.storekeeper-report-summary article small { color: #718198; font-size: 12px !important; line-height: 1.4; }
+.storekeeper-report-summary-icon { width: 38px; height: 38px; display: grid; flex: none; place-items: center; border-radius: 9px; background: #edf2ff; color: #315ecb; }
+.storekeeper-report-summary article[data-tone="green"] .storekeeper-report-summary-icon { background: #eaf5ee; color: #37845d; }
+.storekeeper-report-summary article[data-tone="purple"] .storekeeper-report-summary-icon { background: #f1edfb; color: #7059b4; }
+.storekeeper-report-summary article[data-tone="amber"] .storekeeper-report-summary-icon { background: #fbf3e4; color: #a87924; }
+.app-shell .storekeeper-report-category-section, .app-shell .storekeeper-report-history { min-width: 0; padding: 21px; }
+.storekeeper-report-section-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.storekeeper-report-section-heading > div { display: grid; gap: 4px; }
+.storekeeper-report-section-heading h2 { margin: 0; color: #18263a; font-size: 19px; font-weight: 650; line-height: 1.35; }
+.storekeeper-report-section-heading p { margin: 0; color: #718096; font-size: 14px; line-height: 1.5; }
+.storekeeper-report-categories { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.storekeeper-report-category { min-width: 0; min-height: 78px; display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 12px; border: 1px solid #e3e8f0; border-radius: 9px; background: #fff; color: #34445d; text-align: left; cursor: pointer; transition: border-color .15s ease, background .15s ease, box-shadow .15s ease; }
+.storekeeper-report-category:hover { border-color: #b9c9e9; background: #f9fbff; }
+.storekeeper-report-category.is-active { border-color: #7895d1; background: #f4f7ff; box-shadow: 0 0 0 2px #315ecb12; }
+.storekeeper-report-category-icon { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 8px; background: #edf2fb; color: #3d62ae; }
+.storekeeper-report-category-copy { min-width: 0; display: grid; gap: 4px; }
+.storekeeper-report-category-copy strong { overflow: hidden; color: #34445d; font-size: 13px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.storekeeper-report-category-copy small { overflow: hidden; color: #74839a; font-size: 11px !important; text-overflow: ellipsis; white-space: nowrap; }
+.storekeeper-report-category-count { min-width: 26px; height: 26px; display: grid; place-items: center; padding: 0 6px; border-radius: 999px; background: #eff3fa; color: #485c7a; font-size: 12px; font-weight: 650; }
+.storekeeper-report-history-heading { align-items: center; margin-bottom: 17px; }
+.storekeeper-report-result-count { flex: none; padding: 6px 10px; border: 1px solid #e3e8f0; border-radius: 999px; background: #f7f9fc; color: #53637a; font-size: 12px; font-weight: 650; }
+.storekeeper-report-controls { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(150px, 180px) minmax(150px, 180px) auto; align-items: end; gap: 11px; margin-bottom: 16px; padding: 13px; border: 1px solid #e6ebf2; border-radius: 9px; background: #f8fafd; }
+.storekeeper-report-controls > label { min-width: 0; display: grid; gap: 6px; color: #63728a; font-size: 12px !important; font-weight: 600; }
+.storekeeper-report-controls > label > span { display: inline-flex; align-items: center; gap: 6px; color: #65758c; }
+.storekeeper-report-controls input { width: 100%; min-width: 0; height: 40px; padding: 0 10px; border: 1px solid #d9e1ec; border-radius: 7px; outline: 0; background: #fff; color: #344258; font-size: 14px !important; }
+.storekeeper-report-controls input:focus { border-color: #7e99d1; box-shadow: 0 0 0 3px #315ecb16; }
+.storekeeper-report-search { display: flex !important; grid-template-columns: none; align-items: center; gap: 8px !important; height: 40px; padding: 0 10px; border: 1px solid #d9e1ec; border-radius: 7px; background: #fff; color: #8793a5 !important; }
+.storekeeper-report-search input { height: 36px; padding: 0; border: 0; background: transparent; box-shadow: none; }
+.storekeeper-report-search input:focus { border: 0; box-shadow: none; }
+.storekeeper-report-clear { min-height: 40px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 0 11px; white-space: nowrap; font-size: 12px !important; }
+.storekeeper-report-table-scroll { width: 100%; overflow-x: auto; border: 1px solid #e7ecf3; border-radius: 8px; }
+.storekeeper-report-table { width: 100%; min-width: 920px; border-collapse: collapse; text-align: left; }
+.storekeeper-report-table th { padding: 12px 13px; border-bottom: 1px solid #e1e7f0; background: #edf2fb; color: #34445d; font-size: 14px !important; font-weight: 650; white-space: nowrap; }
+.storekeeper-report-table td { padding: 13px; border-bottom: 1px solid #edf0f5; color: #41516a; font-size: 14px !important; vertical-align: middle; }
+.storekeeper-report-table tbody tr:last-child td { border-bottom: 0; }
+.storekeeper-report-table tbody tr:hover { background: #f8faff; }
+.storekeeper-report-table td > strong { display: block; color: #34445d; font-size: 13px; font-weight: 600; }
+.storekeeper-report-table td > small { display: block; margin-top: 4px; color: #77869b; font-size: 11px !important; line-height: 1.4; }
+.storekeeper-report-table .status-badge { font-size: 13px !important; white-space: nowrap; }
+.storekeeper-report-empty { padding: 28px 16px; color: #6e7d92; font-size: 14px; text-align: center; }
+.storekeeper-report-print-note { display: none; }
+@media (max-width: 1100px) {
+  .storekeeper-report-summary, .storekeeper-report-categories { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .storekeeper-report-controls { grid-template-columns: minmax(0, 1fr) minmax(150px, .7fr) minmax(150px, .7fr); }
+  .storekeeper-report-search { grid-column: 1 / -1; }
+  .storekeeper-report-clear { justify-self: start; }
+}
+@media (max-width: 700px) {
+  .app-shell .storekeeper-reports-heading { align-items: flex-start; flex-direction: column; gap: 13px; }
+  .app-shell .storekeeper-report-category-section, .app-shell .storekeeper-report-history { padding: 16px 12px; }
+  .storekeeper-report-summary { gap: 9px; }
+  .storekeeper-report-summary article { min-height: 112px; padding: 13px; }
+  .storekeeper-report-category { grid-template-columns: 34px minmax(0, 1fr) auto; gap: 8px; padding: 10px; }
+  .storekeeper-report-category-icon { width: 32px; height: 32px; }
+  .storekeeper-report-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 10px; }
+  .storekeeper-report-controls > label:not(.storekeeper-report-search) { grid-column: span 1; }
+  .storekeeper-report-clear { grid-column: 1 / -1; }
+}
+@media (max-width: 480px) {
+  .storekeeper-report-summary, .storekeeper-report-categories { grid-template-columns: 1fr; }
+  .storekeeper-report-summary article { min-height: 94px; }
+  .storekeeper-report-categories { gap: 8px; }
+  .storekeeper-report-category { min-height: 68px; }
+  .storekeeper-report-controls { grid-template-columns: 1fr; }
+  .storekeeper-report-search, .storekeeper-report-controls > label:not(.storekeeper-report-search), .storekeeper-report-clear { grid-column: auto; }
+  .storekeeper-report-history-heading { align-items: flex-start; flex-direction: column; }
+}
+@media print {
+  @page storekeeper-reports { size: landscape; margin: 12mm; }
+  body.print-storekeeper-reports { background: #fff !important; }
+  body.print-storekeeper-reports .app-shell { display: block !important; min-height: 0; background: #fff !important; }
+  body.print-storekeeper-reports .app-sidebar, body.print-storekeeper-reports .shell-topbar,
+  body.print-storekeeper-reports .storekeeper-report-export, body.print-storekeeper-reports .storekeeper-report-sample-note,
+  body.print-storekeeper-reports .storekeeper-report-category-section, body.print-storekeeper-reports .storekeeper-report-controls { display: none !important; }
+  body.print-storekeeper-reports .shell-main, body.print-storekeeper-reports .route-content { width: 100%; min-height: 0; padding: 0; }
+  body.print-storekeeper-reports .storekeeper-reports-page { page: storekeeper-reports; width: 100%; max-width: none; gap: 10px; margin: 0; }
+  body.print-storekeeper-reports .storekeeper-report-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  body.print-storekeeper-reports .storekeeper-report-summary article { min-height: 82px; padding: 10px; box-shadow: none; }
+  body.print-storekeeper-reports .storekeeper-report-summary article strong { font-size: 22px; }
+  body.print-storekeeper-reports .storekeeper-report-history { padding: 0; border: 0; box-shadow: none !important; }
+  body.print-storekeeper-reports .storekeeper-report-table-scroll { overflow: visible; border-color: #d7dce4; }
+  body.print-storekeeper-reports .storekeeper-report-table { min-width: 0; }
+  body.print-storekeeper-reports .storekeeper-report-table th, body.print-storekeeper-reports .storekeeper-report-table td { padding: 7px; color: #222 !important; font-size: 9pt !important; }
+  body.print-storekeeper-reports .storekeeper-report-table td > small { color: #444 !important; font-size: 8pt !important; }
+  body.print-storekeeper-reports .storekeeper-report-print-note { display: block; margin: 4px 0 0; color: #555; font-size: 9pt; }
+  body.print-storekeeper-reports .storekeeper-report-summary article, body.print-storekeeper-reports .storekeeper-report-history { break-inside: avoid; }
+}
