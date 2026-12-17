@@ -43,12 +43,14 @@ test("requisition submission, quantity reduction, partial issue, receipt confirm
   const headId = "USR-003";
   const storesUserId = "USR-001";
   setInventoryServiceRole("department-user", requesterId);
-  const request = await inventoryService.createRequisition({ requesterId, department: "Computer Science", purpose: "Lab equipment replacement", status: "draft", lines: [{ itemId: "ITM-001", quantity: 3 }] });
+  const request = await inventoryService.createRequisition({ requesterId, department: "Computer Science", status: "draft", lines: [{ itemId: "ITM-001", quantity: 3, purpose: "Replace damaged lab stock" }] });
+  assert.equal(request.lines[0].purpose, "Replace damaged lab stock");
   await inventoryService.submitDraftRequisition(request.id, requesterId);
   setInventoryServiceRole("head-of-stores", headId);
   await inventoryService.reviewRequisition(request.id, { decision: "approve", approvedQuantities: [2] }, headId);
   setInventoryServiceRole("head-of-stores", storesUserId);
   const firstVoucher = await inventoryService.issueRequisition(request.id, [{ quantity: 1, serialNumbers: [] }], "Kofi Asare", storesUserId);
+  assert.equal((await inventoryService.getRequisition(request.id))?.lines[0].purpose, "Replace damaged lab stock");
   assert.equal((await inventoryService.getItem("ITM-001"))?.item.quantity, 137);
   setInventoryServiceRole("department-user", requesterId);
   await inventoryService.confirmIssueVoucherReceipt(firstVoucher.id, requesterId);
@@ -62,14 +64,14 @@ test("requisition submission, quantity reduction, partial issue, receipt confirm
   assert.ok(updated?.receiptConfirmedAt);
 
   setInventoryServiceRole("department-user", requesterId);
-  const rejectedRequest = await inventoryService.createRequisition({ requesterId, department: "Computer Science", purpose: "Replacement request with no details", status: "submitted", lines: [{ itemId: "ITM-002", quantity: 2 }] });
+  const rejectedRequest = await inventoryService.createRequisition({ requesterId, department: "Computer Science", status: "submitted", lines: [{ itemId: "ITM-002", quantity: 2, purpose: "Provide markers for class exercises" }] });
   setInventoryServiceRole("head-of-stores", headId);
   const rejection = await inventoryService.reviewRequisition(rejectedRequest.id, { decision: "reject", reason: "Provide the course justification." }, headId);
   assert.equal(rejection.status, "rejected");
   assert.equal(rejection.rejectionReason, "Provide the course justification.");
 
   setInventoryServiceRole("department-user", requesterId);
-  const tooLarge = await inventoryService.createRequisition({ requesterId, department: "Computer Science", purpose: "Request more than stock", status: "submitted", lines: [{ itemId: "ITM-001", quantity: 1000 }] });
+  const tooLarge = await inventoryService.createRequisition({ requesterId, department: "Computer Science", status: "submitted", lines: [{ itemId: "ITM-001", quantity: 1000, purpose: "Supply the lab practical" }] });
   setInventoryServiceRole("head-of-stores", headId);
   await inventoryService.reviewRequisition(tooLarge.id, { decision: "approve" }, headId);
   setInventoryServiceRole("head-of-stores", storesUserId);
@@ -91,7 +93,7 @@ test("approved inbound reversals cannot reduce stock below zero", async () => {
   assert.ok(opening);
 
   setInventoryServiceRole("department-user", requesterId);
-  const request = await inventoryService.createRequisition({ requesterId, department: "Computer Science", purpose: "Use reversal guard item", status: "submitted", lines: [{ itemId: item.id, quantity: 2 }] });
+  const request = await inventoryService.createRequisition({ requesterId, department: "Computer Science", status: "submitted", lines: [{ itemId: item.id, quantity: 2, purpose: "Test the reversal guard item" }] });
   setInventoryServiceRole("head-of-stores", headId);
   await inventoryService.reviewRequisition(request.id, { decision: "approve" }, headId);
   setInventoryServiceRole("head-of-stores", storesUserId);
@@ -250,7 +252,7 @@ test("complete role workflow covers enrolment, upload, request, issue, return, s
   setInventoryServiceRole("department-user", departmentUser.id);
   const dashboard = await inventoryService.getDashboardSnapshot();
   assert.ok(dashboard.items.length > 0);
-  const requisition = await inventoryService.createRequisition({ requesterId: departmentUser.id, department: "Applied Science", purpose: "Phase four flow check", status: "submitted", lines: [{ itemId: importedItem.id, quantity: 2 }] });
+  const requisition = await inventoryService.createRequisition({ requesterId: departmentUser.id, department: "Applied Science", status: "submitted", lines: [{ itemId: importedItem.id, quantity: 2, purpose: "Use in the Applied Science laboratory" }] });
   setInventoryServiceRole("head-of-stores", headId);
   await inventoryService.reviewRequisition(requisition.id, { decision: "approve" }, headId);
   const voucher = await inventoryService.issueRequisition(requisition.id, [{ quantity: 2, serialNumbers: [] }], "Phase Four Requester", headId);

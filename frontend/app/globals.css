@@ -1031,3 +1031,7 @@ body .finance-period-stats .finance-expenditure-total {
   .dashboard-table-tools { align-items: stretch; flex-direction: column; }
   .dashboard-view-all { align-self: flex-end; }
 }
+.request-item-purpose { grid-column: 1 / 4; }
+.request-item-purpose textarea { width: 100%; min-height: 54px; padding: 8px 9px; border: 1px solid #e2e1e8; border-radius: 6px; color: #454357; font: inherit; font-size: 9.9px; resize: vertical; }
+.request-item-purpose textarea:focus { border-color: var(--royal); outline: 0; box-shadow: 0 0 0 3px #211d5b18; }
+@media (max-width: 760px) { .request-item-purpose { grid-column: 1 / 3; } }

@@ -140,7 +140,7 @@ export type UnserviceableRecord = {
 };
 
 export type RequisitionStatus = "draft" | "submitted" | "approved" | "rejected" | "partly-issued" | "issued";
-export type RequisitionLine = { itemId: string; quantity: number; estimatedUnitValue: number; approvedQuantity?: number; issuedQuantity?: number };
+export type RequisitionLine = { itemId: string; quantity: number; estimatedUnitValue: number; purpose?: string; approvedQuantity?: number; issuedQuantity?: number };
 
 export type Requisition = {
   id: string;

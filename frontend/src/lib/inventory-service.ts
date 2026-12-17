@@ -58,7 +58,7 @@ export type ReceiptInput = Omit<Receipt, "id" | "reference" | "transactionId" | 
 export type ReceiptListRecord = Receipt & { totalValue: number; totalQuantity: number; lineCount: number; serialSearchText: string; costingStatus: "Awaiting costing" | "Costed" };
 export type ReceiptDetail = Omit<ReceiptListRecord, "lines"> & { lines: (ReceiptLine & { itemName: string; itemCode: string; unit: string })[]; transactions: Transaction[] };
 export type RequisitionView = Omit<Requisition, "lines"> & { requesterName: string; totalValue: number; lines: (RequisitionLine & { itemName: string; itemCode: string; unit: string; tracksSerialNumbers: boolean; availableQuantity: number; availableSerials: string[] })[] };
-export type NewRequisitionLine = { itemId: string; quantity: number };
+export type NewRequisitionLine = { itemId: string; quantity: number; purpose: string };
 export type IssueLineInput = { quantity: number; serialNumbers: string[] };
 export type ReorderView = ReorderRecord & { itemName: string; itemCode: string; unit: string; actualDays?: number; overdue: boolean };
 export type BoardSurveyView = BoardSurveyRecord & { itemName: string; itemCode: string; unit: string; onHand: number; attachments: Attachment[]; transactions: Transaction[] };
@@ -109,7 +109,7 @@ function requisitionView(request: Requisition): RequisitionView {
     const item = itemStore.find((entry) => entry.id === line.itemId);
     return { ...line, itemName: item?.name ?? "Unknown item", itemCode: item?.sku ?? "—", unit: item?.unit ?? "unit", tracksSerialNumbers: item?.tracksSerialNumbers ?? false, availableQuantity: balanceFor(line.itemId).quantity, availableSerials: availableSerialNumbers(line.itemId) };
   });
-  return { ...structuredClone(request), requesterName: requester?.name ?? "Department requester", lines, totalValue: request.lines.reduce((sum, line) => sum + line.quantity * line.estimatedUnitValue, 0) };
+    return { ...structuredClone(request), requesterName: requester?.name ?? "Department requester", lines: lines.map((line) => ({ ...line, purpose: line.purpose ?? request.purpose })), totalValue: request.lines.reduce((sum, line) => sum + line.quantity * line.estimatedUnitValue, 0) };
 }
 
 function dayDifference(from: string, to: string) {
@@ -608,7 +608,7 @@ const inventoryServiceMethods = {
     return request ? structuredClone(requisitionView(request)) : null;
   },
 
-  async createRequisition(input: { requesterId: string; department: string; purpose: string; lines: NewRequisitionLine[]; status: "draft" | "submitted" }): Promise<Requisition> {
+  async createRequisition(input: { requesterId: string; department: string; lines: NewRequisitionLine[]; status: "draft" | "submitted" }): Promise<Requisition> {
     assertCan(input.requesterId, "requisition:create");
     const requester = demoUsers.find((user) => user.id === input.requesterId);
     if (!requester?.department || input.department.trim() !== requester.department) throw new Error("A requisition must belong to the signed-in user's department.");
@@ -618,10 +618,11 @@ const inventoryServiceMethods = {
       const item = itemStore.find((entry) => entry.id === line.itemId);
       if (!item) throw new Error("A requested item could not be found.");
       if (!Number.isInteger(line.quantity) || line.quantity < 1) throw new Error("Requested quantities must be whole numbers greater than zero.");
-      return { itemId: line.itemId, quantity: line.quantity, estimatedUnitValue: item.unitValue };
+      if (typeof line.purpose !== "string" || line.purpose.trim().length < 3) throw new Error(`Enter a purpose of at least three characters for ${item.name}.`);
+      return { itemId: line.itemId, quantity: line.quantity, purpose: line.purpose.trim(), estimatedUnitValue: item.unitValue };
     });
     const now = new Date();
-    const request: Requisition = { id: `REQ-${crypto.randomUUID()}`, reference: `REQ-${now.getFullYear()}-${String(requisitionStore.length + 1).padStart(3, "0")}`, requesterId: input.requesterId, department: input.department.trim(), purpose: input.purpose.trim(), status: input.status, lines, createdAt: now.toISOString(), attachments: [] };
+    const request: Requisition = { id: `REQ-${crypto.randomUUID()}`, reference: `REQ-${now.getFullYear()}-${String(requisitionStore.length + 1).padStart(3, "0")}`, requesterId: input.requesterId, department: input.department.trim(), status: input.status, lines, createdAt: now.toISOString(), attachments: [] };
     requisitionStore = [...requisitionStore, request];
     return structuredClone(request);
   },
