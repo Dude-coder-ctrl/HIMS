@@ -47,11 +47,105 @@ export default function ReorderTrackingPage() {
     catch (error) { showToast(error instanceof Error ? error.message : "Could not update delivery date.", "error"); }
   };
   if (user?.role !== "head-of-stores" && user?.role !== "storekeeper") return <section className="surface placeholder-page"><h1>Access restricted</h1><p>Only Stores staff manage Request Tracking.</p></section>;
-  return <div className="dashboard-page reorder-page"><div className="page-heading"><div><p className="eyebrow-label">University Store</p><h1>Request Tracking</h1><p></p></div></div>
-    <form className="surface reorder-create-form" onSubmit={create}><div className="surface-heading"><div><h2>Record a reorder request</h2><p></p></div><CalendarClock size={18} /></div><div className="reorder-form-grid"><label><span>Item</span><select required value={itemId} onChange={(event) => setItem(event.target.value)}><option value="">Select item</option>{items.map((item) => <option value={item.id} key={item.id}>{item.sku} · {item.name} ({item.quantity} {item.unit})</option>)}</select></label><label><span>Quantity requested</span><input type="number" min="1" step="1" required value={quantity} onChange={(event) => setQuantityOverride(Number(event.target.value))} /></label><label><span>Date requested</span><input type="date" required value={requestedAt} onChange={(event) => setRequestedAt(event.target.value)} /></label><div className="reorder-lead-preview"><span>Expected lead time</span><strong>{selectedItem?.leadTimeDays === undefined ? "Not set" : `${selectedItem.leadTimeDays} days`}</strong></div></div><div className="reorder-form-footer">{selectedItem && <small>Current balance: {selectedItem.quantity} {selectedItem.unit} · Reorder point: {selectedItem.reorderLevel ?? "Not set"} · Minimum: {selectedItem.minimumQuantity ?? "Not set"}</small>}<button className="primary-action" type="submit" disabled={saving || loading}><Plus size={14} /> {saving ? "Saving..." : "Add to tracking"}</button></div></form>
-    <section className="surface reorder-records"><div className="surface-heading"><div><h2>Delivery tracking</h2><p></p></div><span className="reorder-record-count">{records.length} records</span></div>
-    {error ? <div className="state-message error-state" role="alert">Could not load Request Tracking records. <button type="button" className="button" onClick={() => void load()}>Try again</button></div> : loading ? <div className="state-message" role="status">Loading reorder records...</div> : records.length === 0 ? <div className="state-message">No requests have been tracked yet.</div> : <div className="reorder-record-list">{records.map((record) => { const variance = record.actualDays !== undefined && record.expectedLeadTimeDays !== undefined ? record.actualDays - record.expectedLeadTimeDays : undefined; const deliveredLate = variance !== undefined && variance > 0; const status = record.deliveredAt ? deliveredLate ? "Delivered late" : "Delivered" : record.overdue ? "Overdue" : "In transit"; const badgeTone = record.overdue || deliveredLate ? "danger" : record.deliveredAt ? "success" : "info"; const actualLabel = record.actualDays === undefined ? record.deliveredAt ? "—" : "Pending" : `${record.actualDays} days${variance === undefined ? "" : variance > 0 ? ` · ${variance} late` : variance < 0 ? ` · ${Math.abs(variance)} early` : " · on time"}`; return <article className="reorder-record-row" key={record.id}><div className="reorder-item-primary"><span className="reorder-record-ref">{record.reference}</span><strong>{record.itemName}</strong><small>{record.itemCode} · {record.quantity} {record.unit} requested</small></div><div><span className="reorder-data-label">Date requested</span><strong>{new Date(record.requestedAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}</strong></div><div><span className="reorder-data-label">Expected</span><strong>{record.expectedLeadTimeDays === undefined ? "Lead time not set" : `${record.expectedLeadTimeDays} days · ${new Date(record.expectedDeliveryAt!).toLocaleDateString("en-GB", { day: "2-digit", month: "short" })}`}</strong></div><div><span className="reorder-data-label">Date delivered</span><strong>{record.deliveredAt ? new Date(record.deliveredAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "Pending"}</strong></div><div><span className="reorder-data-label">Actual vs expected</span><strong>{actualLabel}</strong></div><div className="reorder-status-action"><StatusBadge tone={badgeTone}>{status}</StatusBadge>{!record.deliveredAt && <div className="reorder-delivery-action"><input aria-label={`Delivery date for ${record.reference}`} type="date" min={record.requestedAt.slice(0, 10)} value={deliveryDates[record.id] ?? today()} onChange={(event) => setDeliveryDates((current) => ({ ...current, [record.id]: event.target.value }))} /><button type="button" aria-label={`Mark ${record.reference} delivered`} onClick={() => void markDelivered(record)}><Check size={14} /> Delivered</button></div>}</div></article>; })}</div>}
-    </section>
-    <div className="reorder-explainer"><Clock3 size={14} /><span>Overdue flags appear after the expected delivery date. Items without a configured lead time show “Lead time not set” and are not automatically flagged overdue.</span></div>
-  </div>;
+
+  return (
+    <div className="dashboard-page reorder-page">
+      <div className="page-heading">
+        <div>
+          <p className="eyebrow-label">University Store</p>
+          <h1>Request Tracking</h1>
+          <p>Record supplier reorder requests and monitor delivery progress.</p>
+        </div>
+      </div>
+
+      <form className="surface reorder-create-form" onSubmit={create}>
+        <div className="surface-heading reorder-section-heading">
+          <div>
+            <h2>Record a reorder request</h2>
+            <p>Choose an item, set a quantity and record the request date.</p>
+          </div>
+          <span className="reorder-heading-icon" aria-hidden="true"><CalendarClock size={21} /></span>
+        </div>
+        <div className="reorder-form-grid">
+          <label>
+            <span>Item</span>
+            <select required value={itemId} onChange={(event) => setItem(event.target.value)}>
+              <option value="">Select item</option>
+              {items.map((item) => <option value={item.id} key={item.id}>{item.sku} &middot; {item.name} ({item.quantity} {item.unit})</option>)}
+            </select>
+          </label>
+          <label>
+            <span>Quantity requested</span>
+            <input type="number" min="1" step="1" required value={quantity} onChange={(event) => setQuantityOverride(Number(event.target.value))} />
+          </label>
+          <label>
+            <span>Date requested</span>
+            <input type="date" required value={requestedAt} onChange={(event) => setRequestedAt(event.target.value)} />
+          </label>
+          <div className="reorder-lead-preview">
+            <span>Expected lead time</span>
+            <strong>{selectedItem?.leadTimeDays === undefined ? "Not set" : selectedItem.leadTimeDays + " days"}</strong>
+          </div>
+        </div>
+        <div className="reorder-form-footer">
+          {selectedItem && <small className="reorder-stock-summary">Current balance: {selectedItem.quantity} {selectedItem.unit} &middot; Reorder point: {selectedItem.reorderLevel ?? "Not set"} &middot; Minimum: {selectedItem.minimumQuantity ?? "Not set"}</small>}
+          <button className="primary-action" type="submit" disabled={saving || loading}><Plus size={16} /> {saving ? "Saving..." : "Add to tracking"}</button>
+        </div>
+      </form>
+
+      <section className="surface reorder-records">
+        <div className="surface-heading reorder-section-heading">
+          <div>
+            <h2>Delivery tracking</h2>
+            <p>Compare expected arrival dates with delivery outcomes.</p>
+          </div>
+          <span className="reorder-record-count">{records.length} {records.length === 1 ? "record" : "records"}</span>
+        </div>
+        {error ? <div className="state-message error-state" role="alert">Could not load Request Tracking records. <button type="button" className="button" onClick={() => void load()}>Try again</button></div>
+          : loading ? <div className="state-message" role="status">Loading reorder records...</div>
+            : records.length === 0 ? <div className="state-message">No requests have been tracked yet.</div>
+              : <div className="reorder-record-list">
+                {records.map((record) => {
+                  const variance = record.actualDays !== undefined && record.expectedLeadTimeDays !== undefined ? record.actualDays - record.expectedLeadTimeDays : undefined;
+                  const deliveredLate = variance !== undefined && variance > 0;
+                  const status = record.deliveredAt ? deliveredLate ? "Delivered late" : "Delivered" : record.overdue ? "Overdue" : "In transit";
+                  const badgeTone = record.overdue || deliveredLate ? "danger" : record.deliveredAt ? "success" : "info";
+                  const actualLabel = record.actualDays === undefined
+                    ? record.deliveredAt ? "\u2014" : "Pending"
+                    : String(record.actualDays) + " days" + (variance === undefined ? "" : variance > 0 ? " \u00b7 " + variance + " late" : variance < 0 ? " \u00b7 " + Math.abs(variance) + " early" : " \u00b7 on time");
+
+                  return (
+                    <article className="reorder-record-row" key={record.id}>
+                      <header className="reorder-record-heading">
+                        <div className="reorder-item-primary">
+                          <span className="reorder-record-ref">{record.reference}</span>
+                          <strong>{record.itemName}</strong>
+                          <small>{record.itemCode} &middot; {record.quantity} {record.unit} requested</small>
+                        </div>
+                        <div className="reorder-status-action">
+                          <StatusBadge tone={badgeTone}>{status}</StatusBadge>
+                          {!record.deliveredAt && <div className="reorder-delivery-action">
+                            <label className="reorder-delivery-date">
+                              <span>Delivery date</span>
+                              <input aria-label={"Delivery date for " + record.reference} type="date" min={record.requestedAt.slice(0, 10)} value={deliveryDates[record.id] ?? today()} onChange={(event) => setDeliveryDates((current) => ({ ...current, [record.id]: event.target.value }))} />
+                            </label>
+                            <button type="button" aria-label={"Mark " + record.reference + " delivered"} onClick={() => void markDelivered(record)}><Check size={16} /> Delivered</button>
+                          </div>}
+                        </div>
+                      </header>
+                      <dl className="reorder-record-metrics">
+                        <div><dt>Date requested</dt><dd>{new Date(record.requestedAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })}</dd></div>
+                        <div><dt>Expected</dt><dd>{record.expectedLeadTimeDays === undefined ? "Lead time not set" : record.expectedLeadTimeDays + " days \u00b7 " + new Date(record.expectedDeliveryAt!).toLocaleDateString("en-GB", { day: "2-digit", month: "short" })}</dd></div>
+                        <div><dt>Date delivered</dt><dd>{record.deliveredAt ? new Date(record.deliveredAt).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "Pending"}</dd></div>
+                        <div><dt>Actual vs expected</dt><dd>{actualLabel}</dd></div>
+                      </dl>
+                    </article>
+                  );
+                })}
+              </div>}
+      </section>
+
+      <div className="reorder-explainer"><Clock3 size={16} /><span>Overdue flags appear after the expected delivery date. Items without a configured lead time show "Lead time not set" and are not automatically flagged overdue.</span></div>
+    </div>
+  );
 }

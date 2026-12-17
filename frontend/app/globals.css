@@ -1101,3 +1101,72 @@ body .finance-period-stats .finance-expenditure-total {
 .request-item-purpose textarea { width: 100%; min-height: 54px; padding: 8px 9px; border: 1px solid #e2e1e8; border-radius: 6px; color: #454357; font: inherit; font-size: 9.9px; resize: vertical; }
 .request-item-purpose textarea:focus { border-color: var(--royal); outline: 0; box-shadow: 0 0 0 3px #211d5b18; }
 @media (max-width: 760px) { .request-item-purpose { grid-column: 1 / 3; } }
+
+/* Request Tracking page layout */
+.app-shell .reorder-page { width: 100%; max-width: 1500px; margin: 0 auto; gap: 20px; text-transform: none; }
+.app-shell .reorder-page .page-heading { margin-bottom: 0; }
+.app-shell .reorder-create-form, .app-shell .reorder-records { padding: 24px; }
+.app-shell .reorder-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin: 0 0 22px; }
+.app-shell .reorder-section-heading > div { display: grid; gap: 5px; }
+.app-shell .reorder-section-heading h2 { margin: 0; color: #18263a; font-size: 20px; font-weight: 650; line-height: 1.3; }
+.app-shell .reorder-section-heading p { margin: 0; color: #6f7e92; font-size: 14px; line-height: 1.5; }
+.reorder-heading-icon { width: 46px; height: 46px; display: grid; flex: none; place-items: center; border-radius: 11px; background: #edf2ff; color: #4264b3; }
+.app-shell .reorder-form-grid { display: grid; grid-template-columns: minmax(240px, 1.65fr) minmax(150px, .8fr) minmax(185px, 1.1fr) minmax(165px, .8fr); align-items: end; gap: 16px; }
+.app-shell .reorder-form-grid label { min-width: 0; display: grid; gap: 8px; color: #4a586d; font-size: 14px !important; font-weight: 600; }
+.app-shell .reorder-form-grid label > span { color: #4a586d; }
+.app-shell .reorder-form-grid input, .app-shell .reorder-form-grid select { width: 100%; min-width: 0; height: 46px; padding: 0 12px; border: 1px solid #d7deea; border-radius: 8px; outline: 0; background: #fff; color: #344258; font-size: 15px !important; }
+.app-shell .reorder-form-grid input:focus, .app-shell .reorder-form-grid select:focus { border-color: #7893d1; box-shadow: 0 0 0 3px #5376c71c; }
+.app-shell .reorder-lead-preview { min-height: 46px; display: grid; align-content: center; gap: 5px; padding: 0 13px; border-left: 3px solid #91a8dc; border-radius: 0 7px 7px 0; background: #f5f7fc; }
+.app-shell .reorder-lead-preview > span { color: #66758b; font-size: 12px; line-height: 1.3; }
+.app-shell .reorder-lead-preview > strong { color: #263a5b; font-size: 15px; font-weight: 650; }
+.app-shell .reorder-form-footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 20px; padding-top: 18px; border-top: 1px solid #e9edf3; }
+.app-shell .reorder-stock-summary { color: #617087; font-size: 13px !important; line-height: 1.5; }
+.app-shell .reorder-form-footer .primary-action { min-height: 44px; display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 8px; padding: 0 17px; border-radius: 8px; font-size: 14px !important; font-weight: 650; }
+.app-shell .reorder-record-count { flex: none; padding: 7px 11px; border: 1px solid #e3e8f0; border-radius: 999px; background: #f7f9fc; color: #53637a; font-size: 13px; font-weight: 600; }
+.app-shell .reorder-record-list { display: grid; gap: 14px; }
+.app-shell .reorder-record-row { display: block; min-width: 0; padding: 19px; border: 1px solid #e3e9f1; border-radius: 10px; background: #fff; }
+.app-shell .reorder-record-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 22px; margin-bottom: 18px; }
+.app-shell .reorder-item-primary { min-width: 0; display: grid; justify-items: start; gap: 6px; }
+.app-shell .reorder-record-ref { display: inline-flex; align-items: center; min-height: 23px; padding: 2px 8px; border-radius: 5px; background: #eef2fb; color: #4261a7; font-size: 12px; font-weight: 700; }
+.app-shell .reorder-item-primary > strong { color: #26364d; font-size: 18px; font-weight: 650; line-height: 1.35; }
+.app-shell .reorder-item-primary > small { color: #66758b; font-size: 14px !important; line-height: 1.45; }
+.app-shell .reorder-status-action { display: flex; flex: none; align-items: center; justify-items: initial; justify-content: flex-end; flex-wrap: wrap; gap: 12px; }
+.app-shell .reorder-status-action .status-badge { padding: 7px 11px; border-radius: 999px; font-size: 14px !important; }
+.app-shell .reorder-delivery-action { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 9px; }
+.app-shell .reorder-delivery-date { display: grid; gap: 5px; color: #66758b; font-size: 12px !important; font-weight: 600; }
+.app-shell .reorder-delivery-date > span { font-size: 12px !important; }
+.app-shell .reorder-delivery-date input { width: 164px; height: 40px; padding: 0 9px; border: 1px solid #d9e1ec; border-radius: 7px; background: #fff; color: #344258; font-size: 14px !important; }
+.app-shell .reorder-delivery-action button { min-height: 40px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 0 13px; border: 1px solid #d0e4d7; border-radius: 7px; background: #f3faf5; color: #3e8054; font-size: 14px !important; font-weight: 600; }
+.app-shell .reorder-delivery-action button:hover { border-color: #a9d0b5; background: #eaf6ed; }
+.app-shell .reorder-record-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0; }
+.app-shell .reorder-record-metrics > div { min-width: 0; padding: 12px 13px; border: 1px solid #edf0f5; border-radius: 8px; background: #f8fafd; }
+.app-shell .reorder-record-metrics dt { color: #6c7b90; font-size: 12px !important; line-height: 1.4; }
+.app-shell .reorder-record-metrics dd { margin: 6px 0 0; color: #35465e; font-size: 15px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.app-shell .reorder-records .state-message { min-height: 110px; display: flex; align-items: center; justify-content: center; padding: 20px; color: #68788e; font-size: 14px; text-align: center; }
+.app-shell .reorder-explainer { display: flex; align-items: flex-start; gap: 9px; padding: 0 2px; color: #66758b; font-size: 13px; line-height: 1.55; }
+.app-shell .reorder-explainer svg { flex: none; margin-top: 2px; color: #7b8da8; }
+@media (max-width: 1100px) {
+  .app-shell .reorder-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 900px) {
+  .app-shell .reorder-record-heading { align-items: flex-start; flex-direction: column; gap: 14px; }
+  .app-shell .reorder-status-action { justify-content: flex-start; }
+}
+@media (max-width: 700px) {
+  .app-shell .reorder-create-form, .app-shell .reorder-records { padding: 18px; }
+  .app-shell .reorder-form-footer { align-items: stretch; flex-direction: column; }
+  .app-shell .reorder-form-footer .primary-action { align-self: flex-start; }
+  .app-shell .reorder-record-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 520px) {
+  .app-shell .reorder-create-form, .app-shell .reorder-records { padding: 15px 13px; }
+  .app-shell .reorder-section-heading { align-items: flex-start; gap: 12px; }
+  .app-shell .reorder-heading-icon { width: 40px; height: 40px; }
+  .app-shell .reorder-form-grid, .app-shell .reorder-record-metrics { grid-template-columns: 1fr; }
+  .app-shell .reorder-record-row { padding: 14px; }
+  .app-shell .reorder-status-action { align-items: flex-start; flex-direction: column; }
+  .app-shell .reorder-delivery-action { width: 100%; align-items: flex-start; flex-direction: column; }
+  .app-shell .reorder-delivery-date, .app-shell .reorder-delivery-date input { width: 100%; }
+  .app-shell .reorder-delivery-action button { width: 100%; }
+  .app-shell .reorder-record-count { font-size: 12px; }
+}
