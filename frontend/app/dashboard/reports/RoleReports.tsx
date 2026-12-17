@@ -178,7 +178,7 @@ export function RoleReports() {
     URL.revokeObjectURL(url);
   };
 
-  const title = requesting ? "Department Returns" : "Stock Report";
+  const title = requesting ? "General Report" : "Stock Report";
   return <div className="dashboard-page role-reports-page">
     <div className="page-heading">
       <div>
