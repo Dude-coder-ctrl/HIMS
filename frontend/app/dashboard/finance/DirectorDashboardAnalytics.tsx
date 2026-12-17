@@ -1,17 +1,16 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CartesianGrid, Cell, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ClipboardCheck, PackageCheck, Wallet } from "lucide-react";
 import { formatCurrency } from "../../../src/lib/money";
 import type { DashboardAnalyticsSnapshot, OperationalDashboardAnalyticsSnapshot } from "../../../src/lib/inventory-service";
 import { buildExpenditureTimeline, buildReceiptQuantityTimeline, expenditureForReceipt, financePeriodBounds, selectPeriodRecords, summarizeDepartmentIssueQuantities, summarizeDepartmentIssues, type FinancePeriod } from "../../../src/lib/finance-analytics";
+import { DashboardAnalyticsCharts } from "../DashboardAnalyticsCharts";
 
 const pad = (value: number) => String(value).padStart(2, "0");
 const isoDate = (date: Date) => date.getFullYear() + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate());
 const money = (value: number) => formatCurrency(value);
 const readableDate = (value: string) => new Date(value + "T00:00:00").toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
-const chartColors = ["#4f7fd4", "#55a783", "#e2ad50", "#8d79c9", "#d8786f", "#5e9da5"];
 
 export function DirectorDashboardAnalytics({ reports, mode = "finance" }: { reports: DashboardAnalyticsSnapshot | OperationalDashboardAnalyticsSnapshot; mode?: "finance" | "operations" }) {
   const financial = mode === "finance";
@@ -35,9 +34,12 @@ export function DirectorDashboardAnalytics({ reports, mode = "finance" }: { repo
     ? summarizeDepartmentIssues(filteredIssues as DashboardAnalyticsSnapshot["transactions"])
     : summarizeDepartmentIssueQuantities(filteredIssues as OperationalDashboardAnalyticsSnapshot["transactions"]), [filteredIssues, financial]);
   const hasActivity = filteredReceipts.length > 0 || filteredIssues.length > 0;
-  const timelineHasData = financial
-    ? timeline.some((point) => "expenditure" in point && point.expenditure > 0)
-    : timeline.some((point) => "receipts" in point && point.receipts > 0);
+  const chartTrendData = timeline.map((point) => ({
+    date: point.date,
+    label: point.label,
+    [financial ? "Expenditure" : "Receipts"]: "expenditure" in point ? point.expenditure : point.receipts,
+  }));
+  const chartDistributionData = departments.map((entry) => ({ name: entry.department, value: "value" in entry ? entry.value : entry.issueCount }));
 
   return <>
     {financial && <div className="stat-grid dashboard-role-stats finance-period-stats">
@@ -57,10 +59,7 @@ export function DirectorDashboardAnalytics({ reports, mode = "finance" }: { repo
       </div>
     </section>
     {!hasActivity && rangeValid && <p className="finance-period-empty" role="status">No {financial ? "expenditure or issued stock" : "stock activity"} is recorded from {readableDate(bounds.from)} to {readableDate(bounds.to)}.</p>}
-    <div className="finance-analytics-grid">
-      <section className="surface finance-chart-card"><header><div><h2>{financial ? "Expenditure over time" : "Receipts over time"}</h2><p>{financial ? "Supplier receipt expenditure" : "Number of receipts"} · {rangeValid ? readableDate(bounds.from) + " – " + readableDate(bounds.to) : "Invalid period"}</p></div></header>{timelineHasData ? <div className="finance-chart"><ResponsiveContainer width="100%" height="100%"><LineChart data={timeline as never} margin={{ top: 8, right: 18, left: 8, bottom: 8 }}><CartesianGrid stroke="#e9edf3" vertical={false} /><XAxis dataKey="label" tickLine={false} axisLine={false} minTickGap={24} /><YAxis tickFormatter={financial ? (value: number) => Math.round(value / 1000) + "k" : undefined} tickLine={false} axisLine={false} width={38} /><Tooltip formatter={(value) => financial ? money(Number(value ?? 0)) : Number(value ?? 0) + " receipts"} /><Line type="monotone" dataKey={financial ? "expenditure" : "receipts"} name={financial ? "Expenditure" : "Receipts"} stroke="#4f7fd4" strokeWidth={2.7} dot={{ r: 3 }} activeDot={{ r: 5 }} /></LineChart></ResponsiveContainer></div> : <div className="finance-chart-empty">No {financial ? "expenditure" : "receipt"} records for this period.</div>}</section>
-      <section className="surface finance-chart-card"><header><div><h2>{financial ? "Issued value by department" : "Issue records by department"}</h2><p>Distribution in the selected period</p></div></header>{departments.length ? <div className="finance-chart"><ResponsiveContainer width="100%" height="100%"><PieChart><Tooltip formatter={(value) => financial ? money(Number(value ?? 0)) : Number(value ?? 0) + " records"} /><Pie data={departments as never} dataKey={financial ? "value" : "issueCount"} nameKey="department" innerRadius="52%" outerRadius="76%" paddingAngle={3} stroke="#fff" strokeWidth={2}>{departments.map((entry, index) => <Cell key={entry.department} fill={chartColors[index % chartColors.length]} />)}</Pie></PieChart></ResponsiveContainer></div> : <div className="finance-chart-empty">No department issues for this period.</div>}</section>
-      <section className="surface finance-department-table"><header><div><h2>Department issue totals</h2><p>Totals use the same selected date range and underlying posted issue transactions.</p></div></header><div className="table-scroll"><table className="data-table"><thead><tr><th>Department</th><th>{financial ? "Quantity issued" : "Issue records"}</th>{financial && <th>Issued value</th>}</tr></thead><tbody>{departments.length ? departments.map((entry) => <tr key={entry.department}><td>{entry.department}</td><td>{("quantity" in entry ? entry.quantity : entry.issueCount)}</td>{financial && <td>{money("value" in entry ? entry.value : 0)}</td>}</tr>) : <tr><td colSpan={financial ? 3 : 2} className="dashboard-empty-cell">No department issues for this period.</td></tr>}</tbody></table></div></section>
-    </div>
+    <DashboardAnalyticsCharts trendTitle={financial ? "Expenditure over time" : "Receipts over time"} trendDescription={financial ? "Supplier receipt expenditure" : "Number of receipts"} trendData={chartTrendData} trendValueFormat={financial ? "currency" : "number"} seriesNames={{ Expenditure: "Expenditure", Receipts: "Receipts" }} rangeLabel={rangeValid ? `${readableDate(bounds.from)} – ${readableDate(bounds.to)}` : undefined} distributionTitle={financial ? "Issued value by department" : "Issue records by department"} distributionDescription="Distribution in the selected period" distributionData={chartDistributionData} distributionValueFormat={financial ? "currency" : "number"} />
+    <section className="surface finance-department-table"><header><div><h2>Department issue totals</h2><p>Totals use the same selected date range and underlying posted issue transactions.</p></div></header><div className="table-scroll"><table className="data-table"><thead><tr><th>Department</th><th>{financial ? "Quantity issued" : "Issue records"}</th>{financial && <th>Issued value</th>}</tr></thead><tbody>{departments.length ? departments.map((entry) => <tr key={entry.department}><td>{entry.department}</td><td>{("quantity" in entry ? entry.quantity : entry.issueCount)}</td>{financial && <td>{money("value" in entry ? entry.value : 0)}</td>}</tr>) : <tr><td colSpan={financial ? 3 : 2} className="dashboard-empty-cell">No department issues for this period.</td></tr>}</tbody></table></div></section>
   </>;
 }
