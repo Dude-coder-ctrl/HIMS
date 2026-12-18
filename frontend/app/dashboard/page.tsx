@@ -3,7 +3,7 @@
 import { defaultUserSettings, formatUserDate, getUserSettings, isSettingsEvent, type DashboardInventoryColumn } from "@/src/lib/user-settings";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, ArrowDownToLine, ArrowUpRight, Boxes, ClipboardCheck, FileBarChart, PackageCheck, RotateCcw, Search, Wallet } from "lucide-react";
+import { AlertTriangle, ArrowDownToLine, ArrowRight, ArrowUpRight, Boxes, ClipboardCheck, FileBarChart, PackageCheck, RotateCcw, Search, Wallet, Truck, ClipboardList, Clock3 } from "lucide-react";
 import { useAuth } from "../../components/AuthProvider";
 import { StatusBadge } from "../../src/components/ui/StatusBadge";
 import { StockStatusBadges } from "../../src/components/ui/StockStatusBadge";
@@ -55,8 +55,8 @@ function SummaryCard({ label, value, href, icon: Icon, tone = "violet" }: { labe
   return <Link className="stat-card dashboard-summary-card" data-tone={tone} href={href}><span className={`stat-icon ${tone}`}><Icon size={18} /></span><span className="stat-label">{label}</span><strong>{value}</strong><small>Open matching list</small></Link>;
 }
 
-function TableSection({ title, description, id, action, className, children }: { title: string; description?: string; id?: string; action?: React.ReactNode; className?: string; children: React.ReactNode }) {
-  return <section className={`surface dashboard-role-section${className ? ` ${className}` : ""}`} id={id}><div className="surface-heading"><div><h2>{title}</h2>{description && <p>{description}</p>}</div>{action}</div>{children}</section>;
+function TableSection({ title, description, id, action, className, icon: Icon, children }: { title: string; description?: string; id?: string; action?: React.ReactNode; className?: string; icon?: typeof Boxes; children: React.ReactNode }) {
+  return <section className={`surface dashboard-role-section${className ? ` ${className}` : ""}`} id={id}><div className="surface-heading">{Icon ? <div className="dashboard-section-title"><span className="dashboard-section-icon"><Icon size={17} aria-hidden="true" /></span><div><h2>{title}</h2>{description && <p>{description}</p>}</div></div> : <div><h2>{title}</h2>{description && <p>{description}</p>}</div>}{action}</div>{children}</section>;
 }
 
 function EmptyRow({ columns, text }: { columns: number; text: string }) {
@@ -184,14 +184,13 @@ export default function DashboardPage() {
 
   const role = user?.role ?? "department-user";
 
-  return <div className="dashboard-page dashboard-reference-layout role-dashboard">
+  return <div className={`dashboard-page dashboard-reference-layout role-dashboard${role === "director-finance" ? " finance-director-dashboard" : ""}`}>
     <div className="page-heading dashboard-reference-heading"><div><p className="eyebrow-label">University Stores</p><h1>{roleTitle[role]}</h1><p className="dashboard-welcome-copy">Welcome back{user?.name ? `, ${user.name.split(/\s+/)[0]}` : ""}. Your role-specific overview is ready.</p>{role === "director-finance" && <p>Read-only expenditure and stock analytics. Use the period filters to scope totals and charts.</p>}{(role === "internal-audit" || role === "head-of-stores") && <p>Read-only stock activity analytics. Use the period filters to scope quantities and charts.</p>}</div><div className="dashboard-header-actions"><button className="button button-secondary dashboard-export" type="button" onClick={exportStock} disabled={!stock}><ArrowDownToLine size={15} /> Export stock CSV</button><nav className="dashboard-quick-actions" aria-label="Quick actions">{roleActions[role].map(({ label, href, icon: Icon }) => <Link className="dashboard-quick-action" href={href} key={href}><Icon size={15} /><span>{label}</span><ArrowUpRight size={13} /></Link>)}</nav></div></div>
     {error && <section className="surface state-message error-state"><AlertTriangle size={18} />Some dashboard data could not be loaded.</section>}
     {loading ? <section className="surface state-message" role="status">Loading dashboard...</section> : <>
       {role === "director-finance" && <>
         {analytics ? <DirectorDashboardAnalytics reports={analytics} /> : <section className="surface state-message">Finance analytics could not be loaded.</section>}
-        <DashboardRecentActivity activities={activityFeed?.activities ?? []} href="/dashboard/activity" />
-        <div className="dashboard-role-grid"><TableSection title="Recent receipts" description="Most recently recorded supplier receipts."><FinanceReceiptsTable receipts={receipts} /></TableSection><TableSection title="Current inventory value" description="Snapshot of current stock value; it is not limited to the expenditure period."><strong>{formatCurrency(inventoryValue)}</strong></TableSection></div>
+        <div className="dashboard-role-grid finance-director-panels"><TableSection title="Recent receipts" description="Most recently recorded supplier receipts." className="finance-receipts-card" icon={Truck}><FinanceReceiptsTable receipts={receipts} /></TableSection><TableSection title="Current inventory value" description="Current stock valuation across all catalog items." className="finance-inventory-card"><div className="finance-inventory-value"><span className="finance-inventory-value-icon"><Wallet size={22} aria-hidden="true" /></span><strong>{formatCurrency(inventoryValue)}</strong><small>Across {items.length} catalog items</small></div></TableSection></div>
       </>}
 
       {role === "internal-audit" && <>
@@ -202,7 +201,6 @@ export default function DashboardPage() {
           <SummaryCard label="Activity Events" value={reports?.activities.length ?? 0} href="/dashboard#activity-log" icon={FileBarChart} tone="green" />
         </div>
         {operationalAnalytics ? <DirectorDashboardAnalytics reports={operationalAnalytics} mode="operations" /> : <section className="surface state-message">Audit analytics could not be loaded.</section>}
-        <DashboardActivityPanel id="activity-log" title="Activity Log" description="Recent audit and inventory activity available to your role." activities={(reports?.activities ?? []).slice(0, 12).map((activity) => ({ id: activity.id, occurredAt: activity.occurredAt, description: `${activity.event} · ${activity.itemCode} · ${activity.itemName}${activity.quantity ? ` (${activity.quantity})` : ""}`, actor: activity.officer, category: auditActivityCategory(activity.event), reference: activity.reference, status: activity.status }))} />
         <div className="dashboard-role-grid">
           <TableSection title="Approval history" description=""><div className="table-scroll"><table className="data-table"><thead><tr><th>Reference</th><th>Department</th><th>Decision</th><th>Reviewed</th></tr></thead><tbody>{(reports?.requisitions ?? []).filter((request) => request.reviewedAt).slice(0, 8).map((request) => <tr key={request.id}><td>{request.reference}</td><td>{request.department}</td><td>{request.status}</td><td>{request.reviewedAt ? formatUserDate(request.reviewedAt) : "—"}</td></tr>)}{!(reports?.requisitions ?? []).some((request) => request.reviewedAt) && <EmptyRow columns={4} text="No requisition decisions recorded." />}</tbody></table></div></TableSection>
           <TableSection title="Stock movements" description="" id="stock-movements"><TransactionsTable transactions={(reports?.transactions ?? []).slice(0, 10)} /></TableSection>
@@ -210,19 +208,20 @@ export default function DashboardPage() {
       </>}
 
       {role === "head-of-stores" && <>
-        <div className="stat-grid dashboard-role-stats">
+        <div className="head-of-stores-dashboard">
+        <div className="stat-grid dashboard-role-stats head-of-stores-summary">
           <SummaryCard label="Total Items" value={items.length} href="/dashboard/inventory" icon={Boxes} />
           <SummaryCard label="Low Stock" value={lowStockItems.length} href="/dashboard/inventory?status=low" icon={AlertTriangle} tone="amber" />
           <SummaryCard label="Out of Stock" value={outOfStockItems.length} href="/dashboard/inventory?status=Out%20of%20Stock" icon={PackageCheck} tone="blue" />
           <SummaryCard label="Pending Requests" value={requests.length} href="/dashboard/approvals" icon={ClipboardCheck} tone="green" />
         </div>
         {operationalAnalytics ? <DirectorDashboardAnalytics reports={operationalAnalytics} mode="operations" /> : <section className="surface state-message">Stores analytics could not be loaded.</section>}
-        <DashboardRecentActivity activities={activityFeed?.activities ?? []} href="/dashboard/activity" />
         <div className="dashboard-role-grid">
-          <TableSection title="Recent receipts"><ReceiptsTable receipts={receipts} /></TableSection>
-          <TableSection title="Recent issues"><TransactionsTable transactions={(stock?.transactions ?? []).filter((transaction) => transaction.type === "issue").slice(0, 8)} items={items} /></TableSection>
-          <TableSection title="Lead-time delays" description=""><div className="table-scroll"><table className="data-table"><thead><tr><th>Item</th><th>Reference</th><th>Quantity</th><th>Expected</th></tr></thead><tbody>{reorders.filter((record) => record.overdue).map((record) => <tr key={record.id}><td>{record.itemName}</td><td>{record.reference}</td><td>{record.quantity} {record.unit}</td><td>{record.expectedDeliveryAt ? formatUserDate(record.expectedDeliveryAt) : "Not set"}</td></tr>)}{!reorders.some((record) => record.overdue) && <EmptyRow columns={4} text="No overdue deliveries." />}</tbody></table></div></TableSection>
-          <TableSection title="Reversals awaiting approval"><div className="table-scroll"><table className="data-table"><thead><tr><th>Transaction</th><th>Item</th><th>Quantity</th><th>Reason</th></tr></thead><tbody>{reversals.map((proposal) => <tr key={proposal.id}><td>{proposal.transactionReference}</td><td>{proposal.itemName}</td><td>{proposal.quantity}</td><td>{proposal.reason}</td></tr>)}{!reversals.length && <EmptyRow columns={4} text="No reversal proposals waiting." />}</tbody></table></div><Link className="text-link dashboard-section-link" href="/dashboard/approvals">Review approvals <span>→</span></Link></TableSection>
+          <TableSection title="Recent receipts" icon={Truck}><ReceiptsTable receipts={receipts} /></TableSection>
+          <TableSection title="Recent issues" icon={PackageCheck}><TransactionsTable transactions={(stock?.transactions ?? []).filter((transaction) => transaction.type === "issue").slice(0, 8)} items={items} highlightDashboard /></TableSection>
+          <TableSection title="Lead-time delays" description="" icon={Clock3}><div className="table-scroll"><table className="data-table"><thead><tr><th>Item</th><th>Reference</th><th>Quantity</th><th>Expected</th></tr></thead><tbody>{reorders.filter((record) => record.overdue).map((record) => <tr key={record.id}><td>{record.itemName}</td><td>{record.reference}</td><td>{record.quantity} {record.unit}</td><td><span className="stores-delay-cell">{record.expectedDeliveryAt ? formatUserDate(record.expectedDeliveryAt) : "Not set"}<StatusBadge tone="danger">Delayed</StatusBadge></span></td></tr>)}{!reorders.some((record) => record.overdue) && <EmptyRow columns={4} text="No overdue deliveries." />}</tbody></table></div></TableSection>
+          <TableSection title="Reversals awaiting approval" icon={ClipboardList}><div className="table-scroll"><table className="data-table"><thead><tr><th>Transaction</th><th>Item</th><th>Quantity</th><th>Reason</th></tr></thead><tbody>{reversals.map((proposal) => <tr key={proposal.id}><td>{proposal.transactionReference}</td><td>{proposal.itemName}</td><td>{proposal.quantity}</td><td>{proposal.reason}</td></tr>)}{!reversals.length && <EmptyRow columns={4} text="No reversal proposals waiting." />}</tbody></table></div><Link className="text-link dashboard-section-link" href="/dashboard/approvals">Review approvals <ArrowRight size={15} aria-hidden="true" /></Link></TableSection>
+        </div>
         </div>
       </>}
 
@@ -254,16 +253,19 @@ export default function DashboardPage() {
         </div>
       </>}
 
-      <TableSection title={role === "department-user" ? "Available stock" : "Inventory status overview"} description="Search current item records and open the inventory list for more." className="dashboard-stock-overview">
+      <TableSection title={role === "department-user" ? "Available stock" : "Inventory status overview"} description="Search current item records and open the inventory list for more." className={`dashboard-stock-overview${role === "head-of-stores" ? " head-of-stores-inventory" : ""}`} icon={role === "head-of-stores" ? Boxes : undefined}>
         <div className="dashboard-table-tools"><label className="dashboard-table-search"><Search size={16} /><input value={stockSearch} onChange={(event) => setStockSearch(event.target.value)} placeholder="Search code, item, category or status" aria-label="Search inventory" /></label><Link className="dashboard-view-all" href="/dashboard/inventory">View all inventory <ArrowUpRight size={14} /></Link></div>
         <div className="table-scroll"><table className="data-table"><thead><tr>{hasInventoryColumn("code") && <th>Code</th>}{hasInventoryColumn("item") && <th>Item</th>}{hasInventoryColumn("category") && <th>Category</th>}{hasInventoryColumn("quantity") && <th>On hand</th>}{hasInventoryColumn("status") && <th>Stock status</th>}{hasInventoryColumn("action") && <th>Action</th>}</tr></thead><tbody>{searchedItems.map((item) => <tr key={item.id}>{hasInventoryColumn("code") && <td>{item.sku}</td>}{hasInventoryColumn("item") && <td><Link href={`/dashboard/inventory/${item.id}`}>{item.name}</Link></td>}{hasInventoryColumn("category") && <td>{item.category}</td>}{hasInventoryColumn("quantity") && <td>{item.quantity} {item.unit}</td>}{hasInventoryColumn("status") && <td><StockStatusBadges item={item} /></td>}{hasInventoryColumn("action") && <td><Link href={`/dashboard/inventory/${item.id}`}>View item</Link></td>}</tr>)}{!searchedItems.length && <EmptyRow columns={visibleInventoryColumns.length} text={stockSearch ? "No items match your search." : "No inventory items."} />}</tbody></table></div>
       </TableSection>
+      {role === "director-finance" && <DashboardRecentActivity activities={activityFeed?.activities ?? []} href="/dashboard/activity" />}
+      {role === "internal-audit" && <DashboardActivityPanel id="activity-log" title="Activity Log" description="Recent audit and inventory activity available to your role." activities={(reports?.activities ?? []).slice(0, 12).map((activity) => ({ id: activity.id, occurredAt: activity.occurredAt, description: `${activity.event} · ${activity.itemCode} · ${activity.itemName}${activity.quantity ? ` (${activity.quantity})` : ""}`, actor: activity.officer, category: auditActivityCategory(activity.event), reference: activity.reference, status: activity.status }))} />}
+      {role === "head-of-stores" && <DashboardRecentActivity activities={activityFeed?.activities ?? []} href="/dashboard/activity" />}
     </>}
   </div>;
 }
 
-function TransactionsTable({ transactions, finance = false, items = [] }: { transactions: ReportsSnapshot["transactions"] | DashboardSnapshot["transactions"]; finance?: boolean; items?: DashboardSnapshot["items"] }) {
-  return <div className="table-scroll"><table className="data-table"><thead><tr><th>Date</th><th>Type</th><th>Reference</th><th>Item</th><th>Quantity</th>{finance && <th>Amount</th>}</tr></thead><tbody>{transactions.map((transaction) => <tr key={transaction.id}><td>{formatUserDate(transaction.occurredAt)}</td><td>{transaction.type}</td><td>{transaction.reference}</td><td>{"itemName" in transaction ? `${transaction.itemCode} · ${transaction.itemName}` : items.find((item) => item.id === transaction.itemId)?.name ?? transaction.itemId}</td><td>{transaction.quantity}</td>{finance && <td>{formatCurrency(transaction.quantity * transaction.unitValue)}</td>}</tr>)}{!transactions.length && <EmptyRow columns={finance ? 6 : 5} text="No transactions recorded." />}</tbody></table></div>;
+function TransactionsTable({ transactions, finance = false, items = [], highlightDashboard = false }: { transactions: ReportsSnapshot["transactions"] | DashboardSnapshot["transactions"]; finance?: boolean; items?: DashboardSnapshot["items"]; highlightDashboard?: boolean }) {
+  return <div className="table-scroll"><table className="data-table"><thead><tr><th>Date</th><th>Type</th><th>Reference</th><th>Item</th><th>Quantity</th>{finance && <th>Amount</th>}</tr></thead><tbody>{transactions.map((transaction) => <tr key={transaction.id}><td>{formatUserDate(transaction.occurredAt)}</td><td>{highlightDashboard ? <span className="stores-transaction-type">{transaction.type}</span> : transaction.type}</td><td>{highlightDashboard ? <strong>{transaction.reference}</strong> : transaction.reference}</td><td>{"itemName" in transaction ? `${transaction.itemCode} · ${transaction.itemName}` : items.find((item) => item.id === transaction.itemId)?.name ?? transaction.itemId}</td><td>{transaction.quantity}</td>{finance && <td>{formatCurrency(transaction.quantity * transaction.unitValue)}</td>}</tr>)}{!transactions.length && <EmptyRow columns={finance ? 6 : 5} text="No transactions recorded." />}</tbody></table></div>;
 }
 
 function ReceiptsTable({ receipts }: { receipts: ReportsSnapshot["receipts"] | ReceiptListRecord[] }) {

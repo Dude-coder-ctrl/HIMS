@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ClipboardCheck, PackageCheck, Wallet } from "lucide-react";
+import { Building2, ClipboardCheck, PackageCheck, Wallet } from "lucide-react";
 import { formatCurrency } from "../../../src/lib/money";
 import type { DashboardAnalyticsSnapshot, OperationalDashboardAnalyticsSnapshot } from "../../../src/lib/inventory-service";
 import { buildExpenditureTimeline, buildReceiptQuantityTimeline, expenditureForReceipt, financePeriodBounds, selectPeriodRecords, summarizeDepartmentIssueQuantities, summarizeDepartmentIssues, type FinancePeriod } from "../../../src/lib/finance-analytics";
@@ -33,6 +33,7 @@ export function DirectorDashboardAnalytics({ reports, mode = "finance" }: { repo
   const departments = useMemo(() => financial
     ? summarizeDepartmentIssues(filteredIssues as DashboardAnalyticsSnapshot["transactions"])
     : summarizeDepartmentIssueQuantities(filteredIssues as OperationalDashboardAnalyticsSnapshot["transactions"]), [filteredIssues, financial]);
+  const representedDepartmentCount = departments.filter((entry) => entry.department.toLowerCase() !== "unassigned").length;
   const hasActivity = filteredReceipts.length > 0 || filteredIssues.length > 0;
   const chartTrendData = timeline.map((point) => ({
     date: point.date,
@@ -60,6 +61,6 @@ export function DirectorDashboardAnalytics({ reports, mode = "finance" }: { repo
     </section>
     {!hasActivity && rangeValid && <p className="finance-period-empty" role="status">No {financial ? "expenditure or issued stock" : "stock activity"} is recorded from {readableDate(bounds.from)} to {readableDate(bounds.to)}.</p>}
     <DashboardAnalyticsCharts trendTitle={financial ? "Expenditure over time" : "Receipts over time"} trendDescription={financial ? "Supplier receipt expenditure" : "Number of receipts"} trendData={chartTrendData} trendValueFormat={financial ? "currency" : "number"} seriesNames={{ Expenditure: "Expenditure", Receipts: "Receipts" }} rangeLabel={rangeValid ? `${readableDate(bounds.from)} – ${readableDate(bounds.to)}` : undefined} distributionTitle={financial ? "Issued value by department" : "Issue records by department"} distributionDescription="Distribution in the selected period" distributionData={chartDistributionData} distributionValueFormat={financial ? "currency" : "number"} />
-    <section className="surface finance-department-table"><header><div><h2>Department issue totals</h2><p>Totals use the same selected date range and underlying posted issue transactions.</p></div></header><div className="table-scroll"><table className="data-table"><thead><tr><th>Department</th><th>{financial ? "Quantity issued" : "Issue records"}</th>{financial && <th>Issued value</th>}</tr></thead><tbody>{departments.length ? departments.map((entry) => <tr key={entry.department}><td>{entry.department}</td><td>{("quantity" in entry ? entry.quantity : entry.issueCount)}</td>{financial && <td>{money("value" in entry ? entry.value : 0)}</td>}</tr>) : <tr><td colSpan={financial ? 3 : 2} className="dashboard-empty-cell">No department issues for this period.</td></tr>}</tbody></table></div></section>
+    <section className={`surface finance-department-table${financial ? " finance-director-department-table" : ""}`}><header><div className="finance-department-heading">{financial && <span className="finance-department-icon"><Building2 size={19} aria-hidden="true" /></span>}<div><h2>Department issue totals</h2><p>Totals use the same selected date range and underlying posted issue transactions.</p></div></div>{financial && <span className="finance-department-count"><strong>{representedDepartmentCount}</strong><small>{representedDepartmentCount === 1 ? "department" : "departments"}</small></span>}</header><div className="table-scroll"><table className="data-table"><thead><tr><th>Department</th><th>{financial ? "Quantity issued" : "Issue records"}</th>{financial && <th>Issued value</th>}</tr></thead><tbody>{departments.length ? departments.map((entry) => <tr key={entry.department}><td>{entry.department}</td><td>{financial && "quantity" in entry ? new Intl.NumberFormat("en-GH").format(entry.quantity) : ("issueCount" in entry ? entry.issueCount : 0)}</td>{financial && <td>{money("value" in entry ? entry.value : 0)}</td>}</tr>) : <tr><td colSpan={financial ? 3 : 2} className="dashboard-empty-cell">No department issues for this period.</td></tr>}</tbody></table></div></section>
   </>;
 }

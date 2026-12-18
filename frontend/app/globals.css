@@ -766,6 +766,122 @@ body { font-family: Inter, "Aptos", "Segoe UI", sans-serif; font-size: 18px; bac
   .app-shell .data-table th, .app-shell .data-table td { font-size: 16px; }
 }
 
+/* Head of Stores dashboard card styling; scoped so shared role dashboards retain their current appearance. */
+.head-of-stores-dashboard { display: grid; min-width: 0; gap: 17px; }
+.head-of-stores-dashboard .dashboard-role-grid { align-items: stretch; gap: 16px; }
+.head-of-stores-dashboard .dashboard-role-section,
+.head-of-stores-inventory { min-width: 0; padding: 20px; border-color: #dfe6f1; border-radius: 12px; box-shadow: 0 4px 14px #1633650c; transition: box-shadow .18s ease, border-color .18s ease, transform .18s ease; }
+.head-of-stores-dashboard .dashboard-role-section:hover,
+.head-of-stores-inventory:hover { border-color: #d3dff1; box-shadow: 0 8px 22px #16336512; transform: translateY(-1px); }
+.head-of-stores-dashboard .dashboard-role-section { min-height: 214px; }
+.head-of-stores-dashboard .dashboard-analytics-card { border-color: #dfe6f1; border-radius: 12px; box-shadow: 0 4px 14px #1633650c; }
+.head-of-stores-dashboard .surface-heading { align-items: center; margin-bottom: 17px; }
+.head-of-stores-dashboard .dashboard-section-title { min-width: 0; display: flex; align-items: center; gap: 10px; }
+.head-of-stores-dashboard .dashboard-section-icon { width: 34px; height: 34px; display: grid; flex: 0 0 auto; place-items: center; border: 1px solid #e2eafb; border-radius: 9px; background: #f0f4fd; color: #315ecb; }
+.head-of-stores-dashboard .dashboard-role-section:nth-child(3) .dashboard-section-icon { border-color: #f8e7c9; background: #fff7e9; color: #b7791f; }
+.head-of-stores-dashboard .dashboard-role-section:nth-child(4) .dashboard-section-icon { border-color: #f3dddd; background: #fff2f1; color: #c44c4c; }
+.head-of-stores-dashboard .surface-heading h2 { font-size: 18px; font-weight: 650; letter-spacing: -.15px; }
+.head-of-stores-dashboard .table-scroll { min-width: 0; border: 1px solid #e8edf5; border-radius: 8px; }
+.head-of-stores-dashboard .data-table th { background: #f1f5fc; color: #475873; font-size: 14px; }
+.head-of-stores-dashboard .data-table td { font-size: 14px; }
+.head-of-stores-dashboard .data-table tbody tr { transition: background-color .14s ease; }
+.head-of-stores-dashboard .data-table tbody tr:hover { background: #f5f8fe; }
+.head-of-stores-dashboard .data-table a { color: #315ecb; font-weight: 650; text-decoration: none; }
+.head-of-stores-dashboard .data-table a:hover { text-decoration: underline; }
+.head-of-stores-dashboard .stores-transaction-type { display: inline-flex; padding: 4px 8px; border-radius: 999px; background: #eef3ff; color: #3157a4; font-size: 12px; font-weight: 650; text-transform: capitalize; }
+.head-of-stores-dashboard .stores-delay-cell { display: inline-flex; align-items: center; gap: 8px; color: #526176; }
+.head-of-stores-dashboard .stores-delay-cell .status-badge { white-space: nowrap; }
+.head-of-stores-dashboard .dashboard-section-link { min-height: 38px; align-items: center; gap: 8px; margin-top: 14px; padding: 0 12px; border: 1px solid #dce6f8; border-radius: 8px; background: #f5f8ff; font-size: 14px; font-weight: 650; }
+.head-of-stores-dashboard .dashboard-section-link:hover { border-color: #b9cbed; background: #edf3ff; }
+.head-of-stores-summary .dashboard-summary-card { min-width: 0; border-color: #dfe6f1; border-radius: 12px; box-shadow: 0 4px 14px #1633650c; }
+.head-of-stores-summary .dashboard-summary-card:hover { box-shadow: 0 9px 22px #16336518; }
+.head-of-stores-inventory .surface-heading { margin-bottom: 17px; }
+.head-of-stores-inventory .dashboard-section-title { min-width: 0; display: flex; align-items: center; gap: 10px; }
+.head-of-stores-inventory .dashboard-section-icon { width: 34px; height: 34px; display: grid; flex: 0 0 auto; place-items: center; border: 1px solid #e2eafb; border-radius: 9px; background: #f0f4fd; color: #315ecb; }
+.head-of-stores-inventory .surface-heading h2 { color: #18263a; font-size: 18px; font-weight: 650; }
+.head-of-stores-inventory .data-table th { background: #f1f5fc; }
+@media (max-width: 700px) {
+  .head-of-stores-dashboard .dashboard-role-section,
+  .head-of-stores-inventory { padding: 14px 12px; }
+  .head-of-stores-dashboard .dashboard-role-section { min-height: 0; }
+  .head-of-stores-dashboard .surface-heading h2 { font-size: 16px; }
+  .head-of-stores-dashboard .dashboard-section-icon { width: 31px; height: 31px; }
+  .head-of-stores-inventory .dashboard-section-icon { width: 31px; height: 31px; }
+  .head-of-stores-inventory .surface-heading h2 { font-size: 16px; }
+  .head-of-stores-dashboard .dashboard-section-link { max-width: 100%; }
+  .head-of-stores-dashboard .stores-delay-cell { align-items: flex-start; flex-direction: column; gap: 4px; }
+}
+
+/* Finance Director dashboard only. The analytics component also serves operational roles. */
+.finance-director-dashboard { gap: 20px; }
+.finance-director-dashboard .finance-period-stats .stat-card,
+.finance-director-dashboard .finance-period-panel,
+.finance-director-dashboard .dashboard-analytics-card,
+.finance-director-dashboard .finance-director-panels > .dashboard-role-section,
+.finance-director-dashboard .finance-department-table { border-color: #dfe6f1; border-radius: 12px; box-shadow: 0 4px 16px #1633650c; }
+.finance-director-dashboard .finance-period-stats .stat-card { min-width: 0; transition: transform .18s ease, box-shadow .18s ease; }
+.finance-director-dashboard .finance-period-stats .stat-card:hover { transform: translateY(-2px); box-shadow: 0 9px 22px #16336516; }
+.finance-director-dashboard .finance-period-panel { padding: 20px; }
+.finance-director-dashboard .finance-period-heading h2,
+.finance-director-dashboard .finance-department-table h2 { color: #18263a; font-size: 18px; font-weight: 650; }
+.finance-director-dashboard .finance-period-heading p,
+.finance-director-dashboard .finance-department-table header p { color: #6f7e92; font-size: 14px; }
+.finance-director-dashboard .finance-period-controls label,
+.finance-director-dashboard .finance-period-heading > label { color: #526176; font-size: 13px; }
+.finance-director-dashboard .finance-period-controls select,
+.finance-director-dashboard .finance-period-controls input,
+.finance-director-dashboard .finance-period-heading select { min-height: 40px; border-color: #d8e1ef; border-radius: 8px; font-size: 14px; }
+.finance-director-dashboard .finance-period-range { color: #465873; font-size: 14px; }
+.finance-director-dashboard .dashboard-analytics-card { padding: 20px; }
+.finance-director-dashboard .finance-director-panels { align-items: stretch; gap: 16px; }
+.finance-director-dashboard .finance-director-panels > .dashboard-role-section { min-width: 0; min-height: 236px; padding: 20px; transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease; }
+.finance-director-dashboard .finance-director-panels > .dashboard-role-section:hover { transform: translateY(-1px); border-color: #d2dff1; box-shadow: 0 9px 22px #16336513; }
+.finance-director-dashboard .finance-receipts-card .surface-heading { align-items: center; margin-bottom: 17px; }
+.finance-director-dashboard .finance-receipts-card .dashboard-section-title { display: flex; align-items: center; gap: 10px; }
+.finance-director-dashboard .finance-receipts-card .dashboard-section-icon { width: 35px; height: 35px; display: grid; place-items: center; border: 1px solid #dce8fb; border-radius: 9px; background: #f0f5ff; color: #315ecb; }
+.finance-director-dashboard .finance-receipts-card .surface-heading h2 { color: #18263a; font-size: 18px; font-weight: 650; }
+.finance-director-dashboard .finance-receipts-card .surface-heading p { color: #75839a; font-size: 13px; }
+.finance-director-dashboard .finance-receipts-card .data-table th,
+.finance-director-dashboard .finance-director-department-table .data-table th { background: #f1f5fc; color: #475873; font-size: 14px; }
+.finance-director-dashboard .finance-receipts-card .data-table td,
+.finance-director-dashboard .finance-director-department-table .data-table td { padding-top: 13px; padding-bottom: 13px; color: #344156; font-size: 14px; }
+.finance-director-dashboard .finance-receipts-card .data-table tbody tr,
+.finance-director-dashboard .finance-director-department-table .data-table tbody tr { transition: background-color .14s ease; }
+.finance-director-dashboard .finance-receipts-card .data-table tbody tr:hover,
+.finance-director-dashboard .finance-director-department-table .data-table tbody tr:hover { background: #f7f9fd; }
+.finance-director-dashboard .finance-receipts-card .data-table a { color: #315ecb; font-weight: 700; text-decoration: none; }
+.finance-director-dashboard .finance-receipts-card .data-table a:hover { text-decoration: underline; }
+.finance-director-dashboard .finance-inventory-card { overflow: hidden; background: linear-gradient(135deg, #fff 0%, #f7f9ff 100%); }
+.finance-director-dashboard .finance-inventory-card .surface-heading { margin-bottom: 10px; }
+.finance-director-dashboard .finance-inventory-card .surface-heading h2 { color: #30425e; font-size: 16px; font-weight: 650; }
+.finance-director-dashboard .finance-inventory-value { display: grid; justify-items: start; gap: 11px; padding-top: 10px; }
+.finance-director-dashboard .finance-inventory-value-icon { width: 42px; height: 42px; display: grid; place-items: center; border: 1px solid #d8e7e6; border-radius: 12px; background: #eaf5f2; color: #25816c; }
+.finance-director-dashboard .finance-inventory-value strong { max-width: 100%; color: #172b43; font-size: clamp(28px, 3vw, 40px); font-weight: 750; letter-spacing: -.7px; line-height: 1.12; overflow-wrap: anywhere; }
+.finance-director-dashboard .finance-inventory-value small { color: #718097; font-size: 13px; }
+.finance-director-dashboard .finance-department-table { padding: 20px; }
+.finance-director-dashboard .finance-director-department-table > header { align-items: center; }
+.finance-director-dashboard .finance-department-heading { display: flex; align-items: center; gap: 11px; }
+.finance-director-dashboard .finance-department-icon { width: 38px; height: 38px; display: grid; flex: 0 0 auto; place-items: center; border: 1px solid #dce8fb; border-radius: 10px; background: #f0f5ff; color: #315ecb; }
+.finance-director-dashboard .finance-department-count { min-width: 92px; display: inline-flex; align-items: center; gap: 8px; padding: 7px 11px; border: 1px solid #e2e9f5; border-radius: 999px; background: #f6f8fc; color: #586a83; }
+.finance-director-dashboard .finance-department-count strong { color: #2d4d84; font-size: 17px; }
+.finance-director-dashboard .finance-department-count small { font-size: 12px; font-weight: 650; }
+.finance-director-dashboard .finance-director-department-table .table-scroll { overflow-x: auto; border: 1px solid #e8edf5; border-radius: 9px; }
+.finance-director-dashboard .finance-director-department-table .data-table th:nth-child(n+2),
+.finance-director-dashboard .finance-director-department-table .data-table td:nth-child(n+2) { text-align: right; }
+.finance-director-dashboard .finance-director-department-table .data-table td:nth-child(2) { color: #2d4d84; font-weight: 650; }
+.finance-director-dashboard .finance-director-department-table .data-table td:nth-child(3) { color: #172b43; font-weight: 700; }
+@media (max-width: 700px) {
+  .finance-director-dashboard .finance-director-panels > .dashboard-role-section,
+  .finance-director-dashboard .finance-period-panel,
+  .finance-director-dashboard .finance-department-table { padding: 14px 12px; }
+  .finance-director-dashboard .finance-director-panels > .dashboard-role-section { min-height: 0; }
+  .finance-director-dashboard .finance-receipts-card .surface-heading h2 { font-size: 16px; }
+  .finance-director-dashboard .finance-department-icon { width: 33px; height: 33px; }
+  .finance-director-dashboard .finance-department-heading { align-items: flex-start; }
+  .finance-director-dashboard .finance-department-count { min-width: auto; padding: 6px 8px; }
+  .finance-director-dashboard .finance-department-count small { display: none; }
+}
+
 /* Keep every route fluid when the navigation rail is collapsed. */
 .app-shell { grid-template-columns: var(--sidebar-width, 246px) minmax(0, 1fr); }
 .app-shell.sidebar-collapsed { --sidebar-width: 76px; grid-template-columns: 76px minmax(0, 1fr); }
