@@ -1,6 +1,7 @@
 import { attachments as seededAttachments, boardSurveys as seededBoardSurveys, categories as seededCategories, demoUsers, items as seededItems, purchaseRequests as seededPurchaseRequests, receipts as seededReceipts, reorders as seededReorders, requisitions as seededRequisitions, reversalProposals as seededReversalProposals, replaceDemoUsers, transactions as seededTransactions } from "../data/mock-data";
 import type { Attachment, BoardSurveyRecord, BoardSurveyStatus, Category, DepartmentReturn, DepartmentReturnLine, InAppNotification, InventoryBalance, IssueVoucher, Item, PurchaseRequest, Receipt, ReceiptLine, ReorderRecord, Requisition, RequisitionLine, ReversalProposal, Transaction, UnserviceableRecord, UserRole } from "../types/domain";
 import { calculateBalance, canPerform, canReviewDepartment, type InventoryAction } from "./inventory-rules";
+import { buildDashboardActivities, filterDashboardActivities, type DashboardActivityFilters } from "./dashboard-activity";
 import type { OpeningStockRow, PastTransactionRow } from "./stock-import";
 
 let categoryStore = structuredClone(seededCategories);
@@ -1117,6 +1118,24 @@ const inventoryServiceMethods = {
       categoryValues: categoryStore.map((category) => ({ name: category.name, value: inventory.filter((item) => item.categoryId === category.id).reduce((sum, item) => sum + item.stockValue, 0) })),
       requisitionCount: requisitionStore.filter((request) => ["submitted", "approved", "partly-issued"].includes(request.status)).length,
     });
+  },
+
+  async getDashboardActivity(filters: DashboardActivityFilters = {}) {
+    if (activeRole !== "director-finance" && activeRole !== "head-of-stores") throw new Error("Recent activity is not available for this demo role.");
+    const activities = buildDashboardActivities({
+      users: demoUsers.map(({ id, name }) => ({ id, name })),
+      items: itemStore.map(({ id, name, sku }) => ({ id, name, sku })),
+      transactions: transactionStore,
+      requisitions: requisitionStore,
+      purchaseRequests: purchaseRequestStore,
+      reorders: reorderStore,
+      departmentReturns: departmentReturnStore,
+      unserviceableRecords: unserviceableStore,
+      boardSurveys: boardSurveyStore,
+      reversalProposals: reversalProposalStore,
+      extraActivities: extraActivities.map(({ id, occurredAt, event, reference, officer, status }) => ({ id, occurredAt, event, reference, officer, status })),
+    });
+    return filterDashboardActivities(activities, activeRole, filters);
   },
 
   async reversePostedTransaction(transactionId: string, reason: string, actorId: string): Promise<Transaction> {

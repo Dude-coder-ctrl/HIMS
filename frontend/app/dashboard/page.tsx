@@ -14,6 +14,8 @@ import { buildRoleSafeCsv } from "../../src/lib/csv-export";
 import type { UserRole } from "../../src/types/domain";
 import { DirectorDashboardAnalytics } from "./finance/DirectorDashboardAnalytics";
 import { DashboardAnalyticsCharts } from "./DashboardAnalyticsCharts";
+import { DashboardActivityPanel, DashboardRecentActivity } from "../../components/DashboardActivityFeed";
+import type { DashboardActivityCategory } from "../../src/lib/dashboard-activity";
 type ReversalView = Awaited<ReturnType<typeof inventoryService.getReversalProposals>>[number];
 
 const roleTitle: Record<UserRole, string> = {
@@ -61,6 +63,17 @@ function EmptyRow({ columns, text }: { columns: number; text: string }) {
   return <tr><td className="dashboard-empty-cell" colSpan={columns}>{text}</td></tr>;
 }
 
+function auditActivityCategory(event: string): DashboardActivityCategory {
+  const value = event.toLowerCase();
+  if (value.includes("reversal")) return "Reversals";
+  if (value.includes("requisition") || value.includes("request")) return "Requisitions";
+  if (value.includes("return")) return "Returns";
+  if (value.includes("survey") || value.includes("dispos")) return "Board of Survey";
+  if (value.includes("cost") || value.includes("expenditure") || value.includes("petty cash")) return "Financial";
+  if (value.includes("reorder") || value.includes("purchase")) return "Procurement";
+  return "Inventory";
+}
+
 function buildMonthlyCounts(records: { date: string }[], label: string) {
   const now = new Date();
   const buckets = Array.from({ length: 6 }, (_, index) => {
@@ -84,6 +97,7 @@ export default function DashboardPage() {
   const [reports, setReports] = useState<ReportsSnapshot | null>(null);
   const [analytics, setAnalytics] = useState<DashboardAnalyticsSnapshot | null>(null);
   const [operationalAnalytics, setOperationalAnalytics] = useState<OperationalDashboardAnalyticsSnapshot | null>(null);
+  const [activityFeed, setActivityFeed] = useState<Awaited<ReturnType<typeof inventoryService.getDashboardActivity>> | null>(null);
   const [receipts, setReceipts] = useState<ReceiptListRecord[]>([]);
   const [requests, setRequests] = useState<RequisitionView[]>([]);
   const [issues, setIssues] = useState<RequisitionView[]>([]);
@@ -117,6 +131,7 @@ export default function DashboardPage() {
             await Promise.all([
               safe(inventoryService.getDashboardAnalyticsSnapshot(), setAnalytics),
               safe(inventoryService.getReceipts(), setReceipts),
+              safe(inventoryService.getDashboardActivity({ pageSize: 5 }), setActivityFeed),
             ]);
             break;
           case "internal-audit":
@@ -130,6 +145,7 @@ export default function DashboardPage() {
               safe(inventoryService.getIssueQueue(), setIssues),
               safe(inventoryService.getReorders(), setReorders),
               safe(inventoryService.getReversalProposals(), setReversals),
+              safe(inventoryService.getDashboardActivity({ pageSize: 5 }), setActivityFeed),
             ]);
             break;
           case "storekeeper":
@@ -174,6 +190,7 @@ export default function DashboardPage() {
     {loading ? <section className="surface state-message" role="status">Loading dashboard...</section> : <>
       {role === "director-finance" && <>
         {analytics ? <DirectorDashboardAnalytics reports={analytics} /> : <section className="surface state-message">Finance analytics could not be loaded.</section>}
+        <DashboardRecentActivity activities={activityFeed?.activities ?? []} href="/dashboard/activity" />
         <div className="dashboard-role-grid"><TableSection title="Recent receipts" description="Most recently recorded supplier receipts."><FinanceReceiptsTable receipts={receipts} /></TableSection><TableSection title="Current inventory value" description="Snapshot of current stock value; it is not limited to the expenditure period."><strong>{formatCurrency(inventoryValue)}</strong></TableSection></div>
       </>}
 
@@ -185,10 +202,10 @@ export default function DashboardPage() {
           <SummaryCard label="Activity Events" value={reports?.activities.length ?? 0} href="/dashboard#activity-log" icon={FileBarChart} tone="green" />
         </div>
         {operationalAnalytics ? <DirectorDashboardAnalytics reports={operationalAnalytics} mode="operations" /> : <section className="surface state-message">Audit analytics could not be loaded.</section>}
+        <DashboardActivityPanel id="activity-log" title="Activity Log" description="Recent audit and inventory activity available to your role." activities={(reports?.activities ?? []).slice(0, 12).map((activity) => ({ id: activity.id, occurredAt: activity.occurredAt, description: `${activity.event} · ${activity.itemCode} · ${activity.itemName}${activity.quantity ? ` (${activity.quantity})` : ""}`, actor: activity.officer, category: auditActivityCategory(activity.event), reference: activity.reference, status: activity.status }))} />
         <div className="dashboard-role-grid">
           <TableSection title="Approval history" description=""><div className="table-scroll"><table className="data-table"><thead><tr><th>Reference</th><th>Department</th><th>Decision</th><th>Reviewed</th></tr></thead><tbody>{(reports?.requisitions ?? []).filter((request) => request.reviewedAt).slice(0, 8).map((request) => <tr key={request.id}><td>{request.reference}</td><td>{request.department}</td><td>{request.status}</td><td>{request.reviewedAt ? formatUserDate(request.reviewedAt) : "—"}</td></tr>)}{!(reports?.requisitions ?? []).some((request) => request.reviewedAt) && <EmptyRow columns={4} text="No requisition decisions recorded." />}</tbody></table></div></TableSection>
           <TableSection title="Stock movements" description="" id="stock-movements"><TransactionsTable transactions={(reports?.transactions ?? []).slice(0, 10)} /></TableSection>
-          <TableSection title="Activity log" description="" id="activity-log"><div className="table-scroll"><table className="data-table"><thead><tr><th>Date</th><th>Event</th><th>Reference</th><th>Item</th><th>Quantity</th><th>Status</th></tr></thead><tbody>{(reports?.activities ?? []).slice(0, 12).map((activity) => <tr key={activity.id}><td>{formatUserDate(activity.occurredAt)}</td><td>{activity.event}</td><td>{activity.reference}</td><td>{activity.itemCode} · {activity.itemName}</td><td>{activity.quantity || "—"}</td><td>{activity.status}</td></tr>)}{!reports?.activities.length && <EmptyRow columns={6} text="No activity recorded." />}</tbody></table></div></TableSection>
         </div>
       </>}
 
@@ -200,6 +217,7 @@ export default function DashboardPage() {
           <SummaryCard label="Pending Requests" value={requests.length} href="/dashboard/approvals" icon={ClipboardCheck} tone="green" />
         </div>
         {operationalAnalytics ? <DirectorDashboardAnalytics reports={operationalAnalytics} mode="operations" /> : <section className="surface state-message">Stores analytics could not be loaded.</section>}
+        <DashboardRecentActivity activities={activityFeed?.activities ?? []} href="/dashboard/activity" />
         <div className="dashboard-role-grid">
           <TableSection title="Recent receipts"><ReceiptsTable receipts={receipts} /></TableSection>
           <TableSection title="Recent issues"><TransactionsTable transactions={(stock?.transactions ?? []).filter((transaction) => transaction.type === "issue").slice(0, 8)} items={items} /></TableSection>

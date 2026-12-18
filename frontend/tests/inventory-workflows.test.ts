@@ -3,6 +3,7 @@ import test from "node:test";
 import { demoUsers } from "../src/data/mock-data";
 import { buildRoleSafeCsv } from "../src/lib/csv-export";
 import { inventoryService, setInventoryServiceRole } from "../src/lib/inventory-service";
+import { filterDashboardActivities, type DashboardActivity } from "../src/lib/dashboard-activity";
 import type { UserRole } from "../src/types/domain";
 import { buildExpenditureTimeline, expenditureForReceipt, financePeriodBounds, selectPeriodRecords, summarizeDepartmentIssues, summarizeMostIssued } from "../src/lib/finance-analytics";
 
@@ -295,4 +296,32 @@ test("complete role workflow covers enrolment, upload, request, issue, return, s
     await assert.rejects(inventoryService.createItem({ sku: `READONLY-${role}`, name: "Cannot write", categoryId: "CAT-001", unit: "each", unitValue: 0, openingQuantity: 0 }, userId));
     await assert.rejects(inventoryService.recordHeldUnserviceable({ itemId: "ITM-001", quantity: 1, reason: "Cannot modify" }, userId));
   }
+});
+
+test("dashboard activity filtering scopes roles, searches, date filters and paginates", async () => {
+  const records: DashboardActivity[] = [
+    { id: "store-1", occurredAt: "2026-12-12T10:00:00Z", description: "Stock received", actor: "Ama Mensah", category: "Inventory", reference: "GRN-001", scopes: ["director-finance", "head-of-stores"] },
+    { id: "finance-1", occurredAt: "2026-12-11T10:00:00Z", description: "Financial costing recorded", actor: "Finance Director", category: "Financial", reference: "RCT-001", scopes: ["director-finance"] },
+    { id: "store-2", occurredAt: "2026-12-10T10:00:00Z", description: "Purchase request submitted", actor: "Ama Mensah", category: "Procurement", reference: "PR-002", scopes: ["director-finance", "head-of-stores"] },
+  ];
+  const stores = filterDashboardActivities(records, "head-of-stores", { pageSize: 1 });
+  assert.equal(stores.total, 2);
+  assert.equal(stores.activities[0].id, "store-1");
+  assert.equal(stores.totalPages, 2);
+  assert.equal(filterDashboardActivities(records, "head-of-stores", { category: "Financial" }).total, 0);
+  const financeSearch = filterDashboardActivities(records, "director-finance", { search: "finance director", dateFrom: "2026-12-11", dateTo: "2026-12-12" });
+  assert.equal(financeSearch.total, 1);
+  assert.equal(financeSearch.activities[0].id, "finance-1");
+  assert.equal(filterDashboardActivities(records, "storekeeper").total, 0);
+
+  setInventoryServiceRole("director-finance", "USR-005");
+  const financeFeed = await inventoryService.getDashboardActivity({ pageSize: 5 });
+  assert.ok(financeFeed.activities.length > 0 && financeFeed.activities.length <= 5);
+  setInventoryServiceRole("head-of-stores", "USR-001");
+  const recent = await inventoryService.getDashboardActivity({ pageSize: 5 });
+  assert.ok(recent.activities.length <= 5);
+  assert.ok(recent.activities.every((entry, index) => index === 0 || recent.activities[index - 1].occurredAt >= entry.occurredAt));
+  setInventoryServiceRole("storekeeper", "USR-004");
+  await assert.rejects(inventoryService.getDashboardActivity(), /not available for this demo role/);
+  setInventoryServiceRole("head-of-stores", "USR-001");
 });
