@@ -12,6 +12,7 @@ export type User = {
   role: UserRole;
   department?: string;
   jobTitle?: string;
+  avatarUrl?: string;
   active?: boolean;
 };
 
