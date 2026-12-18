@@ -1889,3 +1889,34 @@ body .finance-period-stats .finance-expenditure-total {
   .dashboard-activity-search { grid-column: auto; }
   .dashboard-activity-pagination { justify-content: space-between; }
 }
+
+/* Keep finance and audit reports inside the available dashboard canvas. */
+.app-shell .reports-page,
+.app-shell .reports-page > *,
+.app-shell .reports-page .report-section,
+.app-shell .reports-page .table-scroll,
+.app-shell .reports-page .report-filter-grid > *,
+.app-shell .reports-page .report-metric-grid > * { min-width: 0; }
+.app-shell .reports-page { width: 100%; max-width: none; }
+.app-shell .reports-page .report-action-buttons { flex-wrap: wrap; }
+.app-shell .reports-page .report-filter-grid input,
+.app-shell .reports-page .report-filter-grid select { min-width: 0; }
+.app-shell .reports-page .report-metric-grid article strong { overflow-wrap: anywhere; }
+.app-shell .reports-page .table-scroll { width: 100%; max-width: 100%; overflow-x: auto; }
+
+@media (min-width: 1440px) {
+  .app-shell .reports-page:not(.audit-mode) .report-metric-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+@media (max-width: 1100px) {
+  .app-shell .reports-page .report-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .app-shell .reports-page .report-metric-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .app-shell .reports-page .report-metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .app-shell .reports-page > .page-heading { align-items: flex-start; flex-wrap: wrap; }
+  .app-shell .reports-page .report-action-buttons { justify-content: flex-start; }
+}
+@media (max-width: 520px) {
+  .app-shell .reports-page .report-filter-grid { grid-template-columns: 1fr; }
+  .app-shell .reports-page .report-metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
