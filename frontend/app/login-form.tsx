@@ -4,8 +4,9 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { Building2, ChevronDown, Eye, EyeOff, LockKeyhole, Mail } from "lucide-react";
 import { useAuth } from "../components/AuthProvider";
-import { FormField } from "../src/components/ui/FormField";
 import { useToast } from "../src/components/ui/ToastProvider";
 import type { UserRole } from "../src/types/domain";
 
@@ -26,6 +27,7 @@ export function LoginForm() {
   const router = useRouter();
   const { signIn } = useAuth();
   const { showToast } = useToast();
+  const [showPassword, setShowPassword] = useState(false);
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<LoginValues>({
     resolver: zodResolver(loginSchema),
     defaultValues: { email: "", password: "", role: "head-of-stores" },
@@ -37,9 +39,9 @@ export function LoginForm() {
   };
 
   return <form className="login-form login-form-phase" onSubmit={handleSubmit(onSubmit)} noValidate>
-    <FormField label="Email" id="login-email" type="email" autoComplete="username" placeholder="name@htu.edu.gh" {...register("email")} error={errors.email?.message} />
-    <FormField label="Password" id="login-password" type="password" autoComplete="current-password" placeholder="Enter your password" {...register("password")} error={errors.password?.message} />
-    <div className="form-field"><label htmlFor="demo-role">role</label><select id="demo-role" {...register("role")}>{roles.map((role) => <option value={role.value} key={role.value}>{role.label}</option>)}</select></div>
-    <button className="primary-action login-phase-submit" type="submit" disabled={isSubmitting}>{isSubmitting ? "Signing in..." : "Sign-in"}</button>
+    <div className="form-field login-form-field"><label htmlFor="login-email">Email address</label><div className="login-input-shell"><Mail size={18} aria-hidden="true" /><input id="login-email" type="email" autoComplete="username" placeholder="name@htu.edu.gh" aria-invalid={Boolean(errors.email)} aria-describedby={errors.email ? "login-email-error" : undefined} {...register("email")} /></div>{errors.email && <span className="field-error" id="login-email-error" role="alert">{errors.email.message}</span>}</div>
+    <div className="form-field login-form-field"><label htmlFor="login-password">Password</label><div className="login-input-shell"><LockKeyhole size={18} aria-hidden="true" /><input id="login-password" type={showPassword ? "text" : "password"} autoComplete="current-password" placeholder="Enter your password" aria-invalid={Boolean(errors.password)} aria-describedby={errors.password ? "login-password-error" : undefined} {...register("password")} /><button className="login-password-toggle" type="button" aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword} onClick={() => setShowPassword((visible) => !visible)}>{showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}</button></div>{errors.password && <span className="field-error" id="login-password-error" role="alert">{errors.password.message}</span>}</div>
+    <div className="form-field login-form-field"><label htmlFor="demo-role">Role</label><div className="login-select-shell"><Building2 size={18} aria-hidden="true" /><select id="demo-role" aria-invalid={Boolean(errors.role)} {...register("role")}>{roles.map((role) => <option value={role.value} key={role.value}>{role.label}</option>)}</select><ChevronDown size={17} aria-hidden="true" /></div>{errors.role && <span className="field-error" role="alert">{errors.role.message}</span>}</div>
+    <button className="primary-action login-phase-submit" type="submit" disabled={isSubmitting}>{isSubmitting ? "Signing in..." : "Sign In"}</button>
   </form>;
 }
