@@ -1836,6 +1836,10 @@ body .finance-period-stats .finance-expenditure-total {
   .sidebar-collapsed .app-sidebar .shell-link-label { display: inline; }
 }
 
+/* Let Settings use the full workspace width instead of a narrow centered column. */
+.app-shell .settings-page { width: 100%; max-width: none; margin: 0; }
+.app-shell .settings-directory, .app-shell .settings-detail { width: 100%; max-width: none; }
+
 .dashboard-recent-activity { min-width: 0; padding-bottom: 8px; }
 .dashboard-recent-activity > .surface-heading { align-items: center; }
 .dashboard-activity-view-all { display: inline-flex; align-items: center; gap: 5px; color: var(--royal); font-size: 12px; font-weight: 650; text-decoration: none; white-space: nowrap; }
