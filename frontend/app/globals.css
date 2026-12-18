@@ -2147,3 +2147,15 @@ body .finance-period-stats .finance-expenditure-total {
   .phase-login-panel { padding: 27px 22px 30px; }
   .login-shell .phase-brand-panel .welcome-copy h1 { font-size: 32px !important; }
 }
+
+/* Shared typography for main sections across all role dashboards. */
+.role-dashboard :is(.surface-heading h2, .dashboard-analytics-card > header h2, .finance-period-heading h2, .finance-department-table > header h2) {
+  margin: 0 !important;
+  color: #373647 !important;
+  font-family: inherit !important;
+  font-size: var(--type-section) !important;
+  font-weight: 400 !important;
+  line-height: 1.35 !important;
+  letter-spacing: normal !important;
+  text-align: left !important;
+}
