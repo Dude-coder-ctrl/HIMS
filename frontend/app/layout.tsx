@@ -4,7 +4,7 @@ import { AuthProvider } from "../components/AuthProvider";
 import { ToastProvider } from "../src/components/ui/ToastProvider";
 
 export const metadata: Metadata = {
-  title: "Sign in | HIMS",
+  title: "Sign in | HTU IMS",
   description: "Sign in to the HO Technical University inventory management system.",
 };
 

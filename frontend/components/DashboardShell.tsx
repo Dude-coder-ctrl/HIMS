@@ -18,9 +18,9 @@ const storeTeam: UserRole[] = ["storekeeper", "head-of-stores"];
 const navGroups: NavGroup[] = [
   { label: "Workspace", links: [
     { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard, roles: allRoles },
-    { label: "Inventory", href: "/dashboard/inventory", icon: Archive, roles: allRoles },
   ] },
   { label: "Store operations", links: [
+    { label: "Inventory", href: "/dashboard/inventory", icon: Archive, roles: ["storekeeper", "head-of-stores", "director-finance", "internal-audit"] },
     { label: "Receipts", href: "/dashboard/receipts", icon: PackageCheck, roles: ["storekeeper", "head-of-stores", "director-finance", "internal-audit"] },
     { label: "Requisitions", href: "/dashboard/requisitions", icon: ClipboardList, roles: ["department-user"] },
     { label: "Approvals", href: "/dashboard/approvals", icon: ClipboardCheck, roles: ["head-of-stores"] },
@@ -29,14 +29,16 @@ const navGroups: NavGroup[] = [
     { label: "Department returns", href: "/dashboard/returns", icon: PackageCheck, roles: allRoles },
     { label: "Unserviceable Register", href: "/dashboard/unserviceable", icon: Archive, roles: ["head-of-stores", "director-finance", "internal-audit"] },
     { label: "Request Tracking", href: "/dashboard/reorders", icon: PackageCheck, roles: storeTeam },
-    { label: "Reports", href: "/dashboard/reports", icon: FileBarChart, roles: ["storekeeper"] },
     { label: "Board of Survey", href: "/dashboard/board-of-survey", icon: ClipboardCheck, roles: ["head-of-stores", "director-finance", "internal-audit"] },
   ] },
   { label: "Reports & oversight", links: [
     { label: "Expenditure entry", href: "/dashboard/finance", icon: WalletCards, roles: ["head-of-stores"] },
     { label: "Finance reports", href: "/dashboard/finance", icon: WalletCards, roles: ["director-finance"] },
     { label: "Manage users", href: "/dashboard/users", icon: Users, roles: ["head-of-stores"] },
-    { label: "Reports", href: "/dashboard/reports", icon: FileBarChart, roles: ["head-of-stores", "department-user"] },
+    { label: "Reports", href: "/dashboard/reports", icon: FileBarChart, roles: ["head-of-stores"] },
+    { label: "Receipts Report", href: "/dashboard/reports/receipts", icon: FileBarChart, roles: ["storekeeper"] },
+    { label: "Issue Queue Report", href: "/dashboard/reports/issue-queue", icon: FileBarChart, roles: ["storekeeper"] },
+    { label: "Department Returns Report", href: "/dashboard/reports/returns", icon: FileBarChart, roles: ["storekeeper"] },
   ] },
   { label: "Account", links: [
     { label: "Settings", href: "/dashboard/settings", icon: Settings, roles: allRoles },
@@ -110,7 +112,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   return <AuthGuard><div className={`app-shell${collapsed ? " sidebar-collapsed" : ""}${drawerOpen ? " drawer-open" : ""}`}>
     {drawerOpen && <button className="drawer-overlay" type="button" aria-label="Close navigation" onClick={() => setDrawerOpen(false)} />}
     <aside className="app-sidebar" aria-label="Main navigation">
-      <div className="app-brand"><Link href="/dashboard" className="app-brand-link" aria-label="HIMS dashboard"><span className="app-logo-image"><Image src={systemConfiguration.logoDataUrl || "/htu-logo.png"} width={40} height={40} alt="" priority unoptimized={Boolean(systemConfiguration.logoDataUrl)} /></span><span className="app-brand-copy"><strong>HIMS</strong><small>{systemConfiguration.institutionName || "Stores & inventory"}</small></span></Link><div className="sidebar-brand-actions"><button className="sidebar-collapse-toggle" type="button" onClick={toggleCollapsed} aria-label={collapsed ? "Expand sidebar" : "Minimize sidebar"} title={collapsed ? "Expand sidebar" : "Minimize sidebar"}><ChevronLeft size={17} /><span>{collapsed ? "" : "Minimize"}</span></button><button className="sidebar-mobile-close" type="button" aria-label="Close navigation" onClick={() => setDrawerOpen(false)}><X size={18} /></button></div></div>
+      <div className="app-brand"><Link href="/dashboard" className="app-brand-link" aria-label="HTU IMS dashboard"><span className="app-logo-image"><Image src={systemConfiguration.logoDataUrl || "/htu-logo.png"} width={40} height={40} alt="" priority unoptimized={Boolean(systemConfiguration.logoDataUrl)} /></span><span className="app-brand-copy"><strong>HTU IMS</strong><small>{systemConfiguration.institutionName || "Stores & inventory"}</small></span></Link><div className="sidebar-brand-actions"><button className="sidebar-collapse-toggle" type="button" onClick={toggleCollapsed} aria-label={collapsed ? "Expand sidebar" : "Minimize sidebar"} title={collapsed ? "Expand sidebar" : "Minimize sidebar"}><ChevronLeft size={17} /><span>{collapsed ? "" : "Minimize"}</span></button><button className="sidebar-mobile-close" type="button" aria-label="Close navigation" onClick={() => setDrawerOpen(false)}><X size={18} /></button></div></div>
       <div className="sidebar-scroll">
         {navGroups.map((group) => {
           const visible = group.links.filter((item) => user && item.roles.includes(user.role));

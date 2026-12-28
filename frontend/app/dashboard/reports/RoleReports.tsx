@@ -36,7 +36,7 @@ function dateValue(value: string) {
   return value.slice(0, 10);
 }
 
-export function RoleReports() {
+export function RoleReports({ mode = "all" }: { mode?: "all" | "requisitions" | "returns" }) {
   const { user } = useAuth();
   const [items, setItems] = useState<ItemListRecord[]>([]);
   const [returns, setReturns] = useState<DepartmentReturnView[]>([]);
@@ -161,14 +161,18 @@ export function RoleReports() {
       issued_quantity: line.issuedQuantity ?? 0,
       status: requisitionStatusLabel[request.status],
     }));
-    const rows: Record<string, unknown>[] = requesting
-      ? [...returnCsvRows, ...requisitionCsvRows]
+    const rows: Record<string, unknown>[] = mode === "returns"
+      ? returnCsvRows
+      : mode === "requisitions"
+        ? requisitionCsvRows
+        : requesting
+          ? [...returnCsvRows, ...requisitionCsvRows]
       : [
           ...items.map((item) => ({ report: "Stock balance", code: item.sku, item: item.name, category: item.categoryName, quantity: item.quantity, unit: item.unit, unit_value: item.unitValue, stock_value: item.stockValue })),
           ...returnCsvRows,
           ...requisitionCsvRows,
         ];
-    const filePrefix = requesting ? "department-returns-and-requisitions" : "stock-returns-and-requisitions";
+    const filePrefix = mode === "returns" ? "department-returns" : mode === "requisitions" ? "requisition-report" : requesting ? "department-returns-and-requisitions" : "stock-returns-and-requisitions";
     const output = buildRoleSafeCsv(rows, user.role, filePrefix);
     const url = URL.createObjectURL(new Blob([output.csv], { type: "text/csv;charset=utf-8" }));
     const anchor = document.createElement("a");
@@ -178,13 +182,13 @@ export function RoleReports() {
     URL.revokeObjectURL(url);
   };
 
-  const title = requesting ? "General Report" : "Stock Report";
+  const title = mode === "returns" ? "Department Returns Report" : mode === "requisitions" ? "Requisition Report" : requesting ? "General Report" : "Stock Report";
   return <div className="dashboard-page role-reports-page">
     <div className="page-heading">
       <div>
         <p className="eyebrow-label">Reports</p>
         <h1>{title}</h1>
-        <p>{requesting ? "Review returns and requisitions submitted by your department." : "Review inventory balances, department returns and requisitions."}</p>
+        <p>{mode === "returns" ? "Review department returns and their inspection status." : mode === "requisitions" ? "Review requisitions and their fulfillment status." : requesting ? "Review returns and requisitions submitted by your department." : "Review inventory balances, department returns and requisitions."}</p>
       </div>
       <div className="report-action-buttons">
         <button className="button button-secondary" onClick={exportCsv} type="button"><ArrowDownToLine size={15} /> Export CSV</button>
@@ -195,7 +199,7 @@ export function RoleReports() {
     {error ? <section className="surface state-message error-state"><AlertTriangle size={18} />Could not load this report.</section>
       : loading ? <section className="surface state-message" role="status">Loading report...</section>
         : <>
-          {!requesting && <section className="surface report-section">
+          {mode === "all" && !requesting && <section className="surface report-section">
             <div className="surface-heading"><div><h2>Stock balances</h2><p>Current quantities by inventory item.</p></div></div>
             <div className="table-scroll">
               <table className="data-table">
@@ -205,7 +209,7 @@ export function RoleReports() {
             </div>
           </section>}
 
-          <section className="surface department-return-report">
+          {(mode === "all" || mode === "returns") && <section className="surface department-return-report">
             <header className="department-return-report-heading">
               <div><h2>Department Returns</h2><p>{requesting ? "Returns submitted by your department, including their inspection status." : "Submitted items, recorded condition and inspection decisions."}</p></div>
               <span className="department-return-result-count">{filteredReturnRows.length} {filteredReturnRows.length === 1 ? "item return" : "item returns"}</span>
@@ -236,9 +240,9 @@ export function RoleReports() {
               </table>
               {filteredReturnRows.length === 0 && <div className="department-return-empty">{returnRows.length === 0 ? "No department returns have been submitted." : "No returns match these filters."}</div>}
             </div>
-          </section>
+          </section>}
 
-          <section className="surface department-return-report requisition-report">
+          {(mode === "all" || mode === "requisitions") && <section className="surface department-return-report requisition-report">
             <header className="department-return-report-heading">
               <div><h2>Requisition Report</h2><p>{requesting ? "Requisitions raised by your department and their fulfillment status." : "Department requests, approvals and issued quantities."}</p></div>
               <span className="department-return-result-count">{filteredRequisitions.length} {filteredRequisitions.length === 1 ? "request" : "requests"}</span>
@@ -272,7 +276,7 @@ export function RoleReports() {
               </table>
               {filteredRequisitionRows.length === 0 && <div className="department-return-empty">{requisitions.length === 0 ? "No requisitions have been submitted." : "No requisitions match these filters."}</div>}
             </div>
-          </section>
+          </section>}
         </>}
   </div>;
 }

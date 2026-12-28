@@ -651,6 +651,18 @@ const inventoryServiceMethods = {
     return structuredClone(requisitionStore.filter((request) => request.status === "approved" || request.status === "partly-issued").sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map(requisitionView));
   },
 
+  async getCompletedIssues(): Promise<ReportTransaction[]> {
+    if (activeRole !== "head-of-stores" && activeRole !== "storekeeper") throw new Error("Only Stores staff can access completed issue reports.");
+    const itemLookup = new Map(itemStore.map((item) => [item.id, item]));
+    const requestLookup = new Map(requisitionStore.map((request) => [request.id, request]));
+    const userLookup = new Map(demoUsers.map((user) => [user.id, user]));
+    return structuredClone(transactionStore.filter((transaction) => transaction.type === "issue" && transaction.status === "posted").map((transaction) => {
+      const item = itemLookup.get(transaction.itemId);
+      const request = transaction.requisitionId ? requestLookup.get(transaction.requisitionId) : undefined;
+      return { ...transaction, itemName: item?.name ?? "Unknown item", itemCode: item?.sku ?? "—", categoryId: item?.categoryId ?? "", categoryName: categoryStore.find((category) => category.id === item?.categoryId)?.name ?? "Uncategorised", officerName: userLookup.get(transaction.postedBy)?.name ?? transaction.postedBy, departmentName: transaction.department ?? request?.department ?? "—" };
+    }).sort((a, b) => b.occurredAt.localeCompare(a.occurredAt)));
+  },
+
   async getRequisition(requisitionId: string): Promise<RequisitionView | null> {
     const request = requisitionStore.find((entry) => entry.id === requisitionId);
     if (request && activeRole === "department-user" && request.requesterId !== activeUserId) throw new Error("You can only view your own requisitions.");

@@ -1,4 +1,4 @@
-# HIMS frontend
+# HTU IMS frontend
 
 HO Technical University Stores and Inventory Management System. This is a frontend-only Next.js 16 demo with browser authentication and typed, in-memory data. The `backend/` directory is empty; no database schema or server API is included. The four demo roles are Head of Stores, Requesting Unit, Finance Director, and Auditor.
 

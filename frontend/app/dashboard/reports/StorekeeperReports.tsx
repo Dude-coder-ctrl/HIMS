@@ -3,7 +3,6 @@
 import { useState } from "react";
 import {
   Activity,
-  ArrowDownToLine,
   Boxes,
   CalendarDays,
   CheckCircle2,
@@ -11,6 +10,7 @@ import {
   Clock3,
   PackageCheck,
   PackageMinus,
+  Printer,
   RotateCcw,
   Search,
   Undo2,
@@ -150,7 +150,7 @@ export function StorekeeperReports() {
     setDateTo("");
   };
 
-  const exportPdf = () => {
+  const printReport = () => {
     const printClass = "print-storekeeper-reports";
     const cleanup = () => document.body.classList.remove(printClass);
     document.body.classList.add(printClass);
@@ -166,8 +166,8 @@ export function StorekeeperReports() {
           <h1>Storekeeper Reports</h1>
           <p>Review stock movement, department activity and current inventory.</p>
         </div>
-        <button className="button button-secondary storekeeper-report-export" type="button" onClick={exportPdf}>
-          <ArrowDownToLine size={16} /> Export PDF
+        <button className="button button-secondary storekeeper-report-export" type="button" onClick={printReport}>
+          <Printer size={16} /> Print report
         </button>
       </div>
 
