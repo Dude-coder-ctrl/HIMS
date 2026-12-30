@@ -36,7 +36,7 @@ function dateValue(value: string) {
   return value.slice(0, 10);
 }
 
-export function RoleReports({ mode = "all" }: { mode?: "all" | "requisitions" | "returns" }) {
+export function RoleReports({ mode = "all" }: { mode?: "all" | "requisitions" | "approvals" | "returns" }) {
   const { user } = useAuth();
   const [items, setItems] = useState<ItemListRecord[]>([]);
   const [returns, setReturns] = useState<DepartmentReturnView[]>([]);
@@ -86,7 +86,8 @@ export function RoleReports({ mode = "all" }: { mode?: "all" | "requisitions" | 
 
   if (!user) return null;
   const requesting = user.role === "department-user";
-  const returnRows = returns.flatMap((record) => record.lines.map((line) => ({ record, line })));
+  const allReturnRows = returns.flatMap((record) => record.lines.map((line) => ({ record, line })));
+  const returnRows = mode === "returns" ? allReturnRows.filter(({ line }) => line.status !== "submitted") : allReturnRows;
   const returnDepartments = [...new Set(returnRows.map(({ record }) => record.department))].sort((a, b) => a.localeCompare(b));
   const returnQuery = search.trim().toLowerCase();
   const filteredReturnRows = returnRows.filter(({ record, line }) => {
@@ -94,13 +95,15 @@ export function RoleReports({ mode = "all" }: { mode?: "all" | "requisitions" | 
     return (!returnQuery || searchable.includes(returnQuery))
       && (statusFilter === "all" || line.status === statusFilter)
       && (requesting || departmentFilter === "all" || record.department === departmentFilter)
-      && (!dateFrom || dateValue(record.submittedAt) >= dateFrom)
-      && (!dateTo || dateValue(record.submittedAt) <= dateTo);
+      && (!dateFrom || dateValue(mode === "returns" ? line.reviewedAt ?? record.submittedAt : record.submittedAt) >= dateFrom)
+      && (!dateTo || dateValue(mode === "returns" ? line.reviewedAt ?? record.submittedAt : record.submittedAt) <= dateTo);
   });
 
   const requisitionDepartments = [...new Set(requisitions.map((request) => request.department))].sort((a, b) => a.localeCompare(b));
   const requisitionQuery = requisitionSearch.trim().toLowerCase();
   const filteredRequisitions = requisitions.filter((request) => {
+    const completedApproval = mode !== "approvals" || Boolean(request.reviewedAt);
+    const reportDate = mode === "approvals" ? request.reviewedAt ?? request.createdAt : request.createdAt;
     const searchable = [
       request.reference,
       request.department,
@@ -109,11 +112,12 @@ export function RoleReports({ mode = "all" }: { mode?: "all" | "requisitions" | 
       request.status,
       ...request.lines.flatMap((line) => [line.itemCode, line.itemName, line.purpose ?? ""]),
     ].join(" ").toLowerCase();
-    return (!requisitionQuery || searchable.includes(requisitionQuery))
+    return completedApproval
+      && (!requisitionQuery || searchable.includes(requisitionQuery))
       && (requisitionStatusFilter === "all" || request.status === requisitionStatusFilter)
       && (requesting || requisitionDepartmentFilter === "all" || request.department === requisitionDepartmentFilter)
-      && (!requisitionDateFrom || dateValue(request.createdAt) >= requisitionDateFrom)
-      && (!requisitionDateTo || dateValue(request.createdAt) <= requisitionDateTo);
+      && (!requisitionDateFrom || dateValue(reportDate) >= requisitionDateFrom)
+      && (!requisitionDateTo || dateValue(reportDate) <= requisitionDateTo);
   });
   const filteredRequisitionRows = filteredRequisitions.flatMap((request) => request.lines.map((line) => ({ request, line })));
 
@@ -157,13 +161,12 @@ export function RoleReports({ mode = "all" }: { mode?: "all" | "requisitions" | 
       item_code: line.itemCode,
       item: line.itemName,
       requested_quantity: line.quantity,
-      approved_quantity: line.approvedQuantity ?? "Pending",
       issued_quantity: line.issuedQuantity ?? 0,
       status: requisitionStatusLabel[request.status],
     }));
     const rows: Record<string, unknown>[] = mode === "returns"
       ? returnCsvRows
-      : mode === "requisitions"
+      : mode === "requisitions" || mode === "approvals"
         ? requisitionCsvRows
         : requesting
           ? [...returnCsvRows, ...requisitionCsvRows]
@@ -172,7 +175,7 @@ export function RoleReports({ mode = "all" }: { mode?: "all" | "requisitions" | 
           ...returnCsvRows,
           ...requisitionCsvRows,
         ];
-    const filePrefix = mode === "returns" ? "department-returns" : mode === "requisitions" ? "requisition-report" : requesting ? "department-returns-and-requisitions" : "stock-returns-and-requisitions";
+    const filePrefix = mode === "returns" ? "department-returns" : mode === "approvals" ? "approvals-report" : mode === "requisitions" ? "requisition-report" : requesting ? "department-returns-and-requisitions" : "stock-returns-and-requisitions";
     const output = buildRoleSafeCsv(rows, user.role, filePrefix);
     const url = URL.createObjectURL(new Blob([output.csv], { type: "text/csv;charset=utf-8" }));
     const anchor = document.createElement("a");
@@ -182,13 +185,13 @@ export function RoleReports({ mode = "all" }: { mode?: "all" | "requisitions" | 
     URL.revokeObjectURL(url);
   };
 
-  const title = mode === "returns" ? "Department Returns Report" : mode === "requisitions" ? "Requisition Report" : requesting ? "General Report" : "Stock Report";
+  const title = mode === "returns" ? "Department Returns Report" : mode === "approvals" ? "Approvals Report" : mode === "requisitions" ? "Requisition Report" : requesting ? "General Report" : "Stock Report";
   return <div className="dashboard-page role-reports-page">
     <div className="page-heading">
       <div>
         <p className="eyebrow-label">Reports</p>
         <h1>{title}</h1>
-        <p>{mode === "returns" ? "Review department returns and their inspection status." : mode === "requisitions" ? "Review requisitions and their fulfillment status." : requesting ? "Review returns and requisitions submitted by your department." : "Review inventory balances, department returns and requisitions."}</p>
+        <p>{mode === "returns" ? "Review department returns and their inspection status." : mode === "approvals" ? "Review requisition approval decisions and statuses." : mode === "requisitions" ? "Review requisitions and their fulfillment status." : requesting ? "Review returns and requisitions submitted by your department." : "Review inventory balances, department returns and requisitions."}</p>
       </div>
       <div className="report-action-buttons">
         <button className="button button-secondary" onClick={exportCsv} type="button"><ArrowDownToLine size={15} /> Export CSV</button>
@@ -216,7 +219,7 @@ export function RoleReports({ mode = "all" }: { mode?: "all" | "requisitions" | 
             </header>
             <div className="department-return-summary" aria-label="Department return summary">
               <article data-tone="blue"><span>Total items</span><strong>{returnRows.length}</strong></article>
-              <article data-tone="amber"><span>Awaiting inspection</span><strong>{returnRows.filter(({ line }) => line.status === "submitted").length}</strong></article>
+              {mode !== "returns" && <article data-tone="amber"><span>Awaiting inspection</span><strong>{returnRows.filter(({ line }) => line.status === "submitted").length}</strong></article>}
               <article data-tone="green"><span>Approved</span><strong>{returnRows.filter(({ line }) => line.status === "approved").length}</strong></article>
               <article data-tone="red"><span>Rejected</span><strong>{returnRows.filter(({ line }) => line.status === "rejected").length}</strong></article>
             </div>
@@ -230,27 +233,27 @@ export function RoleReports({ mode = "all" }: { mode?: "all" | "requisitions" | 
             </div>
             <div className="table-scroll department-return-table-scroll">
               <table className="data-table department-return-table">
-                <thead><tr><th>Reference</th><th>Date</th><th>Department</th><th>Item</th><th>Quantity</th><th>Initial condition</th><th>Reason</th><th>Reviewed condition</th><th>Status</th></tr></thead>
+                <thead><tr><th>Reference</th><th>Date</th><th>Department</th><th>Item</th><th>Quantity</th><th>Initial condition</th><th>Reason</th><th>Reviewed condition</th><th>Reviewed by</th><th>Status</th></tr></thead>
                 <tbody>{filteredReturnRows.map(({ record, line }) => <tr key={`${record.id}-${line.id}`}>
-                  <td>{record.reference}</td><td>{new Date(record.submittedAt).toLocaleDateString("en-GB")}</td><td>{record.department}</td>
+                  <td>{record.reference}</td><td>{new Date(mode === "returns" ? line.reviewedAt ?? record.submittedAt : record.submittedAt).toLocaleDateString("en-GB")}</td><td>{record.department}</td>
                   <td>{line.itemCode} / {line.itemName}</td><td>{line.quantity} {line.unit}</td><td>{classificationLabel(line.classification)}</td>
-                  <td className="department-return-reason">{line.reason}</td><td>{classificationLabel(line.reviewedClassification)}</td>
+                  <td className="department-return-reason">{line.reason}</td><td>{classificationLabel(line.reviewedClassification)}</td><td>{line.reviewedByName ?? line.reviewedBy ?? "—"}</td>
                   <td><StatusBadge tone={returnStatusTone[line.status]}>{returnStatusLabel[line.status]}</StatusBadge></td>
                 </tr>)}</tbody>
               </table>
-              {filteredReturnRows.length === 0 && <div className="department-return-empty">{returnRows.length === 0 ? "No department returns have been submitted." : "No returns match these filters."}</div>}
+              {filteredReturnRows.length === 0 && <div className="department-return-empty">{returnRows.length === 0 ? mode === "returns" ? "No completed return reviews recorded." : "No department returns have been submitted." : "No returns match these filters."}</div>}
             </div>
           </section>}
 
-          {(mode === "all" || mode === "requisitions") && <section className="surface department-return-report requisition-report">
+          {(mode === "all" || mode === "requisitions" || mode === "approvals") && <section className="surface department-return-report requisition-report">
             <header className="department-return-report-heading">
               <div><h2>Requisition Report</h2><p>{requesting ? "Requisitions raised by your department and their fulfillment status." : "Department requests, approvals and issued quantities."}</p></div>
               <span className="department-return-result-count">{filteredRequisitions.length} {filteredRequisitions.length === 1 ? "request" : "requests"}</span>
             </header>
             <div className="department-return-summary" aria-label="Requisition summary">
-              <article data-tone="blue"><span>Total requests</span><strong>{requisitions.length}</strong></article>
-              <article data-tone="amber"><span>Awaiting review</span><strong>{requisitions.filter((request) => request.status === "submitted").length}</strong></article>
-              <article data-tone="green"><span>Approved or issued</span><strong>{requisitions.filter((request) => ["approved", "partly-issued", "issued"].includes(request.status)).length}</strong></article>
+              <article data-tone="blue"><span>{mode === "approvals" ? "Completed decisions" : "Total requests"}</span><strong>{mode === "approvals" ? requisitions.filter((request) => Boolean(request.reviewedAt)).length : requisitions.length}</strong></article>
+              {mode !== "approvals" && <article data-tone="amber"><span>Awaiting review</span><strong>{requisitions.filter((request) => request.status === "submitted").length}</strong></article>}
+              <article data-tone="green"><span>{mode === "approvals" ? "Approved" : "Approved or issued"}</span><strong>{requisitions.filter((request) => mode === "approvals" ? request.reviewedAt && request.status !== "rejected" : ["approved", "partly-issued", "issued"].includes(request.status)).length}</strong></article>
               <article data-tone="red"><span>Rejected</span><strong>{requisitions.filter((request) => request.status === "rejected").length}</strong></article>
             </div>
             <div className="department-return-filters">
@@ -265,12 +268,11 @@ export function RoleReports({ mode = "all" }: { mode?: "all" | "requisitions" | 
             </div>
             <div className="table-scroll department-return-table-scroll">
               <table className="data-table department-return-table">
-                <thead><tr><th>Reference</th><th>Date</th><th>Department</th><th>Requester</th><th>Purpose</th><th>Item</th><th>Requested</th><th>Approved</th><th>Status</th></tr></thead>
+                <thead><tr><th>Reference</th><th>Date</th><th>Department</th><th>Requester</th><th>Purpose</th><th>Item</th><th>Requested</th><th>Status</th></tr></thead>
                 <tbody>{filteredRequisitionRows.map(({ request, line }) => <tr key={`${request.id}-${line.itemId}`}>
-                  <td>{request.reference}</td><td>{new Date(request.createdAt).toLocaleDateString("en-GB")}</td><td>{request.department}</td>
+                  <td>{request.reference}</td><td>{new Date(mode === "approvals" ? request.reviewedAt ?? request.createdAt : request.createdAt).toLocaleDateString("en-GB")}</td><td>{request.department}</td>
                   <td>{request.requesterName}</td><td className="department-return-reason">{line.purpose ?? request.purpose ?? "Purpose not recorded"}</td>
                   <td>{line.itemCode} / {line.itemName}</td><td>{line.quantity} {line.unit}</td>
-                  <td>{line.approvedQuantity === undefined ? "Pending" : `${line.approvedQuantity} ${line.unit}`}</td>
                   <td><StatusBadge tone={requisitionStatusTone[request.status]}>{requisitionStatusLabel[request.status]}</StatusBadge></td>
                 </tr>)}</tbody>
               </table>

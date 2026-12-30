@@ -1701,6 +1701,7 @@ body .finance-period-stats .finance-expenditure-total {
 .app-shell .stat-card.dashboard-summary-card[data-tone="amber"] { border-top-color: #e1b45c; background: linear-gradient(135deg, #fff 0%, #fffbf1 100%); }
 .app-shell .stat-card.dashboard-summary-card[data-tone="violet"] { border-top-color: #9787d4; background: linear-gradient(135deg, #fff 0%, #f9f7ff 100%); }
 .dashboard-analytics-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(280px, .85fr); gap: 14px; }
+.dashboard-analytics-grid.is-single { grid-template-columns: minmax(0, 1fr); }
 .dashboard-analytics-card { min-width: 0; padding: 17px; }
 .dashboard-analytics-card > header, .finance-chart-card > header { margin-bottom: 8px; }
 .dashboard-analytics-card h2 { margin: 0; color: #18263a; font-size: 18px; }

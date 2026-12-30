@@ -14,6 +14,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   useEffect(() => {
+    if (!loading) document.title = user ? "HTU IMS" : "Sign in | HTU IMS";
+  }, [user, loading]);
+  useEffect(() => {
     const timer = window.setTimeout(() => {
       try {
         const value = sessionStorage.getItem(STORAGE_KEY);

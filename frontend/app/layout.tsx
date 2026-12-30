@@ -6,6 +6,11 @@ import { ToastProvider } from "../src/components/ui/ToastProvider";
 export const metadata: Metadata = {
   title: "Sign in | HTU IMS",
   description: "Sign in to the HO Technical University inventory management system.",
+  icons: {
+    icon: "/htu-logo.png",
+    shortcut: "/htu-logo.png",
+    apple: "/htu-logo.png",
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

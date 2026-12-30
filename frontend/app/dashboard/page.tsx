@@ -158,6 +158,7 @@ export default function DashboardPage() {
               safe(inventoryService.getOperationalDashboardAnalyticsSnapshot(), setOperationalAnalytics),
               safe(inventoryService.getReceipts(), setReceipts),
               safe(inventoryService.getApprovalQueue(), setRequests),
+              safe(inventoryService.getDepartmentReturns(), setDepartmentReturns),
               safe(inventoryService.getIssueQueue(), setIssues),
               safe(inventoryService.getReorders(), setReorders),
               safe(inventoryService.getReversalProposals(), setReversals),
@@ -248,10 +249,11 @@ export default function DashboardPage() {
       {role === "head-of-stores" && <>
         <div className="head-of-stores-dashboard">
         <div className="stat-grid dashboard-role-stats head-of-stores-summary">
-          <SummaryCard label="Total Items" value={items.length} href="/dashboard/inventory" icon={Boxes} />
+          <SummaryCard label="Reorder" value={dateFilteredReorders.length} href="/dashboard/reorders" icon={Clock3} />
           <SummaryCard label="Low Stock" value={lowStockItems.length} href="/dashboard/inventory?status=low" icon={AlertTriangle} tone="amber" />
           <SummaryCard label="Out of Stock" value={outOfStockItems.length} href="/dashboard/inventory?status=Out%20of%20Stock" icon={PackageCheck} tone="blue" />
-          <SummaryCard label="Pending Requests" value={requests.filter((request) => inDateRange(request.createdAt)).length} href="/dashboard/approvals" icon={ClipboardCheck} tone="green" />
+          <SummaryCard label="Approvals" value={requests.filter((request) => inDateRange(request.createdAt)).length} href="/dashboard/approvals" icon={ClipboardCheck} tone="green" />
+          <SummaryCard label="Department Returns" value={dateFilteredReturns.filter((record) => record.lines.some((line) => line.status !== "submitted")).length} href="/dashboard/returns" icon={RotateCcw} tone="violet" />
         </div>
         {operationalAnalytics ? <DirectorDashboardAnalytics reports={operationalAnalytics} mode="operations" /> : <section className="surface state-message">Stores analytics could not be loaded.</section>}
         <div className="dashboard-role-grid">

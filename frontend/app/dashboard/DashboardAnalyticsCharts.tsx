@@ -52,7 +52,7 @@ function DistributionTooltip({ active, payload, valueFormat, total }: {
   </div>;
 }
 
-export function DashboardAnalyticsCharts({ trendTitle, trendDescription, trendData, distributionTitle, distributionDescription, distributionData, trendValueFormat = "number", distributionValueFormat = "number", rangeLabel, seriesNames, showZeroDistribution = false }: {
+export function DashboardAnalyticsCharts({ trendTitle, trendDescription, trendData, distributionTitle, distributionDescription, distributionData, trendValueFormat = "number", distributionValueFormat = "number", rangeLabel, seriesNames, showZeroDistribution = false, hideDistribution = false }: {
   trendTitle: string;
   trendDescription: string;
   trendData: TrendRow[];
@@ -64,6 +64,7 @@ export function DashboardAnalyticsCharts({ trendTitle, trendDescription, trendDa
   rangeLabel?: string;
   seriesNames?: Record<string, string>;
   showZeroDistribution?: boolean;
+  hideDistribution?: boolean;
 }) {
   const trendKeys = trendData.length ? Object.keys(trendData[0]).filter((key) => key !== "label" && key !== "date") : [];
   const displayedTrendData = trendData.map((row, rowIndex) => {
@@ -79,7 +80,7 @@ export function DashboardAnalyticsCharts({ trendTitle, trendDescription, trendDa
   const distributionTotal = visibleDistribution.reduce((sum, entry) => sum + entry.value, 0);
   const gradientId = `dashboard-area-${trendTitle.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
 
-  return <section className="dashboard-analytics-grid" aria-label="Dashboard analytics">
+  return <section className={`dashboard-analytics-grid${hideDistribution ? " is-single" : ""}`} aria-label="Dashboard analytics">
     <article className="surface dashboard-analytics-card">
       <header><div><h2>{trendTitle}</h2><p>{trendDescription}</p></div></header>
       {displayedTrendData.length && trendKeys.length && hasTrendValues ? <><div className="dashboard-analytics-chart"><ResponsiveContainer width="100%" height="100%"><AreaChart data={displayedTrendData} margin={{ top: 12, right: 18, bottom: 4, left: 8 }}>
@@ -91,12 +92,12 @@ export function DashboardAnalyticsCharts({ trendTitle, trendDescription, trendDa
         {trendKeys.map((key, index) => <Area key={key} type="monotone" dataKey={key} name={seriesNames?.[key] ?? key} stroke={chartColors[index % chartColors.length]} strokeDasharray={[undefined, "7 4", "2 3", "10 3 2 3", "4 3 1 3", "1 2"][index % 6]} strokeWidth={2.8} fill={`url(#${gradientId}-${index})`} activeDot={{ r: 5, fill: "#fff", stroke: chartColors[index % chartColors.length], strokeWidth: 2.5 }} dot={{ r: 2.7, fill: "#fff", stroke: chartColors[index % chartColors.length], strokeWidth: 2 }} connectNulls />)}
       </AreaChart></ResponsiveContainer></div><div className="dashboard-pie-legend dashboard-trend-legend" aria-label={`${trendTitle} legend`}>{trendKeys.map((key, index) => <div key={key}><span className="dashboard-pie-legend-dot" style={{ backgroundColor: chartColors[index % chartColors.length] }} /><span className="dashboard-pie-legend-name">{seriesNames?.[key] ?? key}</span></div>)}</div><small className="dashboard-chart-sample-note">Sample values fill periods with no recorded activity.</small></> : <div className="dashboard-analytics-empty">No activity data is available for this chart.</div>}
     </article>
-    <article className="surface dashboard-analytics-card dashboard-distribution-card">
+    {!hideDistribution && <article className="surface dashboard-analytics-card dashboard-distribution-card">
       <header><div><h2>{distributionTitle}</h2><p>{distributionDescription}</p></div></header>
       {visibleDistribution.length ? <>
         <div className="dashboard-analytics-chart dashboard-pie-chart"><ResponsiveContainer width="100%" height="100%"><PieChart><Tooltip content={<DistributionTooltip valueFormat={distributionValueFormat} total={distributionTotal} />} /><Pie data={visibleDistribution} dataKey="value" nameKey="name" innerRadius="59%" outerRadius="82%" paddingAngle={3} cornerRadius={4} stroke="#fff" strokeWidth={3}>{visibleDistribution.map((entry, index) => <Cell key={entry.name} fill={chartColors[index % chartColors.length]} />)}</Pie></PieChart></ResponsiveContainer></div>
         <div className="dashboard-pie-legend" aria-label={`${distributionTitle} legend`}>{distributionLegend.map((entry, index) => <div key={entry.name}><span className="dashboard-pie-legend-dot" style={{ backgroundColor: chartColors[index % chartColors.length] }} /><span className="dashboard-pie-legend-name">{entry.name}</span><strong>{formatValue(entry.value, distributionValueFormat)}</strong><small>{distributionTotal ? `${Math.round(entry.value / distributionTotal * 100)}%` : "0%"}</small></div>)}</div>
       </> : <div className="dashboard-analytics-empty">No distribution data is available for this chart.</div>}
-    </article>
+    </article>}
   </section>;
 }

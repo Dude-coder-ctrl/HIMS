@@ -58,7 +58,7 @@ export type ReceiptInput = Omit<Receipt, "id" | "reference" | "transactionId" | 
   attachments: (Attachment & { documentType: "invoice" | "waybill"; previewData: string })[];
   issueImmediately?: boolean;
 };
-export type ReceiptListRecord = Receipt & { totalValue: number; totalQuantity: number; lineCount: number; serialSearchText: string; costingStatus: "Awaiting costing" | "Costed" };
+export type ReceiptListRecord = Receipt & { totalValue: number; totalQuantity: number; lineCount: number; serialSearchText: string; costingStatus: "Awaiting costing" | "Costed"; receivedByName: string };
 export type ReceiptDetail = Omit<ReceiptListRecord, "lines"> & { lines: (ReceiptLine & { itemName: string; itemCode: string; unit: string })[]; transactions: Transaction[] };
 export type RequisitionView = Omit<Requisition, "lines"> & { requesterName: string; totalValue: number; lines: (RequisitionLine & { itemName: string; itemCode: string; unit: string; tracksSerialNumbers: boolean; availableQuantity: number; availableSerials: string[] })[] };
 export type NewRequisitionLine = { itemId: string; quantity: number; purpose: string };
@@ -78,16 +78,19 @@ export type DashboardAnalyticsSnapshot = {
 export type OperationalDashboardAnalyticsSnapshot = {
   receipts: { receivedAt: string; receiptCount: number }[];
   transactions: { type: "issue"; occurredAt: string; departmentName: string; itemName: string; itemCode: string; quantity: number }[];
+  approvals: { reviewedAt: string }[];
+  departmentReturns: { reviewedAt: string }[];
 };
 
 function receiptRecord(receipt: Receipt): ReceiptListRecord {
   const lines = receipt.lines ?? [];
   const relatedTransactions = transactionStore.filter((transaction) => transaction.receiptId === receipt.id || transaction.id === receipt.transactionId);
+  const receiptTransaction = relatedTransactions.find((transaction) => transaction.type === "receipt");
   const totalValue = receipt.purchaseType === "petty-cash" ? receipt.pettyCashAmount ?? 0 : lines.length ? lines.reduce((sum, line) => sum + line.value, 0) : relatedTransactions.filter((transaction) => transaction.type === "receipt").reduce((sum, transaction) => sum + transaction.quantity * transaction.unitValue, 0);
   const totalQuantity = lines.length ? lines.reduce((sum, line) => sum + line.quantity, 0) : relatedTransactions.filter((transaction) => transaction.type === "receipt").reduce((sum, transaction) => sum + transaction.quantity, 0);
   const serialSearchText = [...lines.flatMap((line) => line.serialNumbers ?? []), ...relatedTransactions.flatMap((transaction) => transaction.serialNumbers ?? [])].join(" ");
   const costingStatus = receipt.purchaseType === "petty-cash" ? receipt.pettyCashAmount === undefined ? "Awaiting costing" : "Costed" : receipt.costedAt ? "Costed" : "Awaiting costing";
-  return { ...receipt, totalValue, totalQuantity, lineCount: lines.length || relatedTransactions.filter((transaction) => transaction.type === "receipt").length, serialSearchText, costingStatus };
+  return { ...receipt, totalValue, totalQuantity, lineCount: lines.length || relatedTransactions.filter((transaction) => transaction.type === "receipt").length, serialSearchText, costingStatus, receivedByName: demoUsers.find((user) => user.id === receiptTransaction?.postedBy)?.name ?? "Not recorded" };
 }
 
 function availableSerialNumbers(itemId: string): string[] {
@@ -1080,7 +1083,9 @@ const inventoryServiceMethods = {
       const departmentName = transaction.department ?? (transaction.requisitionId ? requisitionStore.find((entry) => entry.id === transaction.requisitionId)?.department : undefined);
       return { type: "issue" as const, occurredAt: transaction.occurredAt, departmentName: departmentName ?? "Unassigned", itemName: item?.name ?? "Unknown item", itemCode: item?.sku ?? transaction.itemId, quantity: transaction.quantity };
     });
-    return structuredClone({ receipts, transactions });
+    const approvals = requisitionStore.filter((request) => Boolean(request.reviewedAt)).map((request) => ({ reviewedAt: request.reviewedAt! }));
+    const departmentReturns = departmentReturnStore.flatMap((record) => record.lines.filter((line) => Boolean(line.reviewedAt)).map((line) => ({ reviewedAt: line.reviewedAt! })));
+    return structuredClone({ receipts, transactions, approvals, departmentReturns });
   },
 
   async createCategory(input: Pick<Category, "name" | "description">, actorId: string): Promise<Category> {

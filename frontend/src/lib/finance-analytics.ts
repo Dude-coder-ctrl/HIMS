@@ -69,6 +69,32 @@ export function buildReceiptQuantityTimeline(receipts: OperationalDashboardAnaly
   return buildReceiptTimeline(receipts, bounds, period, (receipt) => receipt.receiptCount, "receipts") as ReceiptCountTimelinePoint[];
 }
 
+export function buildHeadOfStoresTimeline(reports: OperationalDashboardAnalyticsSnapshot, bounds: FinanceBounds, period: FinancePeriod) {
+  const receipts = buildReceiptQuantityTimeline(reports.receipts, bounds, period);
+  const days = Math.floor((Date.parse(`${bounds.to}T00:00:00Z`) - Date.parse(`${bounds.from}T00:00:00Z`)) / 86_400_000) + 1;
+  const bucket = period === "year" ? "month" : days <= 45 ? "day" : "week";
+  const keyFor = (value: string) => {
+    const date = value.slice(0, 10);
+    if (date < bounds.from || date > bounds.to) return "";
+    if (bucket === "month") return date.slice(0, 7);
+    if (bucket === "week") {
+      const monday = new Date(`${date}T00:00:00`);
+      monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+      return isoDate(monday);
+    }
+    return date;
+  };
+  const count = (dates: string[], key: string) => dates.reduce((total, date) => total + (keyFor(date) === key ? 1 : 0), 0);
+  return receipts.map((point) => ({
+    date: point.date,
+    label: point.label,
+    Receipts: point.receipts,
+    Approvals: count(reports.approvals.map((entry) => entry.reviewedAt), point.date),
+    "Issue Queue": count(reports.transactions.map((entry) => entry.occurredAt), point.date),
+    "Department Returns": count(reports.departmentReturns.map((entry) => entry.reviewedAt), point.date),
+  }));
+}
+
 function buildReceiptTimeline<T extends { receivedAt: string }>(receipts: T[], bounds: FinanceBounds, period: FinancePeriod, amount: (receipt: T) => number, metric: "expenditure" | "receipts"): (ExpenditureTimelinePoint | ReceiptCountTimelinePoint)[] {
   const { from, to } = bounds;
   if (!from || !to || from > to) return [];

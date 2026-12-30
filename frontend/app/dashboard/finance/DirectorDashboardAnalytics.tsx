@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { Building2, ClipboardCheck, PackageCheck, Wallet } from "lucide-react";
 import { formatCurrency } from "../../../src/lib/money";
 import type { DashboardAnalyticsSnapshot, OperationalDashboardAnalyticsSnapshot } from "../../../src/lib/inventory-service";
-import { buildExpenditureTimeline, buildReceiptQuantityTimeline, expenditureForReceipt, financePeriodBounds, selectPeriodRecords, summarizeDepartmentIssueQuantities, summarizeDepartmentIssues, type FinancePeriod } from "../../../src/lib/finance-analytics";
+import { buildExpenditureTimeline, buildHeadOfStoresTimeline, buildReceiptQuantityTimeline, expenditureForReceipt, financePeriodBounds, selectPeriodRecords, summarizeDepartmentIssueQuantities, summarizeDepartmentIssues, type FinancePeriod } from "../../../src/lib/finance-analytics";
 import { DashboardAnalyticsCharts } from "../DashboardAnalyticsCharts";
 
 const pad = (value: number) => String(value).padStart(2, "0");
@@ -21,7 +21,7 @@ export function DirectorDashboardAnalytics({ reports, mode = "finance" }: { repo
   const [quarter, setQuarter] = useState(Math.floor(now.getMonth() / 3) + 1);
   const [customFrom, setCustomFrom] = useState(isoDate(new Date(now.getFullYear(), now.getMonth(), 1)));
   const [customTo, setCustomTo] = useState(isoDate(now));
-  const availableYears = [...new Set([now.getFullYear(), ...reports.receipts.map((receipt) => Number(receipt.receivedAt.slice(0, 4))), ...reports.transactions.map((transaction) => Number(transaction.occurredAt.slice(0, 4)))])].filter(Number.isFinite).sort((a, b) => b - a);
+  const availableYears = [...new Set([now.getFullYear(), ...reports.receipts.map((receipt) => Number(receipt.receivedAt.slice(0, 4))), ...reports.transactions.map((transaction) => Number(transaction.occurredAt.slice(0, 4))), ...(!financial ? (reports as OperationalDashboardAnalyticsSnapshot).approvals.map((entry) => Number(entry.reviewedAt.slice(0, 4))) : []), ...(!financial ? (reports as OperationalDashboardAnalyticsSnapshot).departmentReturns.map((entry) => Number(entry.reviewedAt.slice(0, 4))) : [])])].filter(Number.isFinite).sort((a, b) => b - a);
   const bounds = useMemo(() => financePeriodBounds(period, year, month, quarter, customFrom, customTo), [period, year, month, quarter, customFrom, customTo]);
   const rangeValid = Boolean(bounds.from && bounds.to && bounds.from <= bounds.to);
   const filteredReceipts = useMemo(() => selectPeriodRecords(reports.receipts as unknown as { receivedAt: string }[], bounds, "receivedAt"), [reports.receipts, bounds]);
@@ -34,12 +34,11 @@ export function DirectorDashboardAnalytics({ reports, mode = "finance" }: { repo
     ? summarizeDepartmentIssues(filteredIssues as DashboardAnalyticsSnapshot["transactions"])
     : summarizeDepartmentIssueQuantities(filteredIssues as OperationalDashboardAnalyticsSnapshot["transactions"]), [filteredIssues, financial]);
   const representedDepartmentCount = departments.filter((entry) => entry.department.toLowerCase() !== "unassigned").length;
-  const hasActivity = filteredReceipts.length > 0 || filteredIssues.length > 0;
-  const chartTrendData = timeline.map((point) => ({
-    date: point.date,
-    label: point.label,
-    [financial ? "Expenditure" : "Receipts"]: "expenditure" in point ? point.expenditure : point.receipts,
-  }));
+  const operationalReports = financial ? null : reports as OperationalDashboardAnalyticsSnapshot;
+  const hasActivity = filteredReceipts.length > 0 || filteredIssues.length > 0 || Boolean(operationalReports?.approvals.length || operationalReports?.departmentReturns.length);
+  const chartTrendData = financial
+    ? timeline.map((point) => ({ date: point.date, label: point.label, Expenditure: "expenditure" in point ? point.expenditure : 0 }))
+    : buildHeadOfStoresTimeline(operationalReports!, bounds, period);
   const chartDistributionData = departments.map((entry) => ({ name: entry.department, value: "value" in entry ? entry.value : entry.issueCount }));
 
   return <>
@@ -60,7 +59,7 @@ export function DirectorDashboardAnalytics({ reports, mode = "finance" }: { repo
       </div>
     </section>
     {!hasActivity && rangeValid && <p className="finance-period-empty" role="status">No {financial ? "expenditure or issued stock" : "stock activity"} is recorded from {readableDate(bounds.from)} to {readableDate(bounds.to)}.</p>}
-    <DashboardAnalyticsCharts trendTitle={financial ? "Expenditure over time" : "Receipts over time"} trendDescription={financial ? "Supplier receipt expenditure" : "Number of receipts"} trendData={chartTrendData} trendValueFormat={financial ? "currency" : "number"} seriesNames={{ Expenditure: "Expenditure", Receipts: "Receipts" }} rangeLabel={rangeValid ? `${readableDate(bounds.from)} – ${readableDate(bounds.to)}` : undefined} distributionTitle={financial ? "Issued value by department" : "Issue records by department"} distributionDescription="Distribution in the selected period" distributionData={chartDistributionData} distributionValueFormat={financial ? "currency" : "number"} />
+    <DashboardAnalyticsCharts trendTitle={financial ? "Expenditure over time" : "Store operations over time"} trendDescription={financial ? "Supplier receipt expenditure" : "Completed receipts, approvals, issues and department return reviews"} trendData={chartTrendData} trendValueFormat={financial ? "currency" : "number"} seriesNames={{ Expenditure: "Expenditure", Receipts: "Receipts", Approvals: "Approvals", "Issue Queue": "Issue Queue", "Department Returns": "Department Returns" }} rangeLabel={rangeValid ? `${readableDate(bounds.from)} – ${readableDate(bounds.to)}` : undefined} distributionTitle={financial ? "Issued value by department" : "Issue records by department"} distributionDescription="Distribution in the selected period" distributionData={chartDistributionData} distributionValueFormat={financial ? "currency" : "number"} hideDistribution={!financial} />
     <section className={`surface finance-department-table${financial ? " finance-director-department-table" : ""}`}><header><div className="finance-department-heading">{financial && <span className="finance-department-icon"><Building2 size={19} aria-hidden="true" /></span>}<div><h2>Department issue totals</h2><p>Totals use the same selected date range and underlying posted issue transactions.</p></div></div>{financial && <span className="finance-department-count"><strong>{representedDepartmentCount}</strong><small>{representedDepartmentCount === 1 ? "department" : "departments"}</small></span>}</header><div className="table-scroll"><table className="data-table"><thead><tr><th>Department</th><th>{financial ? "Quantity issued" : "Issue records"}</th>{financial && <th>Issued value</th>}</tr></thead><tbody>{departments.length ? departments.map((entry) => <tr key={entry.department}><td>{entry.department}</td><td>{financial && "quantity" in entry ? new Intl.NumberFormat("en-GH").format(entry.quantity) : ("issueCount" in entry ? entry.issueCount : 0)}</td>{financial && <td>{money("value" in entry ? entry.value : 0)}</td>}</tr>) : <tr><td colSpan={financial ? 3 : 2} className="dashboard-empty-cell">No department issues for this period.</td></tr>}</tbody></table></div></section>
   </>;
 }

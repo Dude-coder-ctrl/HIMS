@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createColumnHelper, type ColumnDef } from "@tanstack/react-table";
-import { AlertTriangle, Archive, CheckCircle2, ClipboardCheck, ClipboardList, Search } from "lucide-react";
+import { AlertTriangle, Archive, CalendarDays, CheckCircle2, ClipboardCheck, ClipboardList, RotateCcw, Search } from "lucide-react";
 import { useAuth } from "../../../components/AuthProvider";
 import { DataTable } from "../../../src/components/ui/DataTable";
 import { StatusBadge } from "../../../src/components/ui/StatusBadge";
@@ -32,6 +32,8 @@ export default function UnserviceableRegisterPage() {
   const [reason, setReason] = useState("");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -58,8 +60,9 @@ export default function UnserviceableRegisterPage() {
     const query = search.trim().toLowerCase();
     const matchesSearch = !query || `${record.reference} ${record.itemName} ${record.itemCode} ${record.originDepartment} ${record.reason} ${record.approvedByName}`.toLowerCase().includes(query);
     const matchesStatus = statusFilter === "all" || getRegisterStatus(record).key === statusFilter;
-    return matchesSearch && matchesStatus;
-  }), [records, search, statusFilter]);
+    const date = record.recordedAt.slice(0, 10);
+    return matchesSearch && matchesStatus && (!dateFrom || date >= dateFrom) && (!dateTo || date <= dateTo);
+  }), [records, search, statusFilter, dateFrom, dateTo]);
 
   // The table columns use different value types, so the heterogeneous array uses any.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -123,8 +126,11 @@ export default function UnserviceableRegisterPage() {
       <div className="unserviceable-filters">
         <label className="unserviceable-search"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search reference, item or reason" aria-label="Search unserviceable register" /></label>
         <label className="unserviceable-status-filter"><span>Status</span><select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="all">All statuses</option><option value="approved">Approved</option><option value="listed">Listed for survey</option><option value="disposed">Disposed</option></select></label>
+        <label className="unserviceable-status-filter"><span><CalendarDays size={14} /> From</span><input type="date" value={dateFrom} max={dateTo || undefined} onChange={(event) => setDateFrom(event.target.value)} /></label>
+        <label className="unserviceable-status-filter"><span><CalendarDays size={14} /> To</span><input type="date" value={dateTo} min={dateFrom || undefined} onChange={(event) => setDateTo(event.target.value)} /></label>
+        <button className="button button-secondary" type="button" onClick={() => { setSearch(""); setStatusFilter("all"); setDateFrom(""); setDateTo(""); }}><RotateCcw size={14} /> Clear</button>
       </div>
-      {error ? <div className="state-message error-state"><AlertTriangle size={18} />Could not load the unserviceable register. <button type="button" onClick={() => void reload()}>Try again</button></div> : loading ? <div className="state-message" role="status">Loading unserviceable records...</div> : <DataTable columns={columns} data={filteredRecords} emptyMessage={search || statusFilter !== "all" ? "No entries match these filters." : "No unserviceable items have been approved."} />}
+      {error ? <div className="state-message error-state"><AlertTriangle size={18} />Could not load the unserviceable register. <button type="button" onClick={() => void reload()}>Try again</button></div> : loading ? <div className="state-message" role="status">Loading unserviceable records...</div> : <DataTable columns={columns} data={filteredRecords} emptyMessage={search || statusFilter !== "all" || dateFrom || dateTo ? "No entries match these filters." : "No unserviceable items have been approved."} />}
     </section>
   </div>;
 }
