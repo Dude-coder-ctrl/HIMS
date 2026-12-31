@@ -3,6 +3,7 @@ import type { Attachment, BoardSurveyRecord, BoardSurveyStatus, Category, Depart
 import { calculateBalance, canPerform, canReviewDepartment, type InventoryAction } from "./inventory-rules";
 import { buildDashboardActivities, filterDashboardActivities, type DashboardActivityFilters } from "./dashboard-activity";
 import type { OpeningStockRow, PastTransactionRow } from "./stock-import";
+import { apiInventory } from "./api-inventory";
 
 let categoryStore = structuredClone(seededCategories);
 let itemStore = structuredClone(seededItems);
@@ -194,10 +195,12 @@ function listRecord(item: Item): ItemListRecord {
 
 const inventoryServiceMethods = {
   async getCatalog() {
+    if (typeof window !== "undefined") return apiInventory.getCatalog();
     return { items: structuredClone(itemStore), categories: structuredClone(categoryStore) };
   },
 
   async getItems(): Promise<ItemListRecord[]> {
+    if (typeof window !== "undefined") return apiInventory.getItems();
     return structuredClone(itemStore.map(listRecord));
   },
 
@@ -296,6 +299,7 @@ const inventoryServiceMethods = {
   },
 
   async getItem(itemId: string) {
+    if (typeof window !== "undefined") return apiInventory.getItem(itemId);
     const item = itemStore.find((record) => record.id === itemId);
     if (!item) return null;
     return structuredClone({ item: listRecord(item), transactions: transactionStore.filter((transaction) => transaction.itemId === itemId && transaction.status !== "draft").sort((a, b) => b.occurredAt.localeCompare(a.occurredAt)) });
@@ -306,11 +310,12 @@ const inventoryServiceMethods = {
   },
 
   async getReceipts(): Promise<ReceiptListRecord[]> {
-    if (!["storekeeper", "head-of-stores", "director-finance", "internal-audit"].includes(activeRole)) throw new Error("Receipts are not available for this role.");
+    if (typeof window !== "undefined") return apiInventory.getReceipts();
     return structuredClone(receiptStore.map(receiptRecord).sort((a, b) => b.receivedAt.localeCompare(a.receivedAt)));
   },
 
   async getPurchaseRequests(): Promise<(Omit<PurchaseRequest, "lines"> & { lines: (PurchaseRequest["lines"][number] & { itemName: string; unit: string })[]; totalEstimate?: number })[]> {
+    if (typeof window !== "undefined") return apiInventory.purchaseRequests();
     if (activeRole !== "head-of-stores") throw new Error("Purchase requests are not available for this role.");
     return structuredClone(purchaseRequestStore.map((request) => ({ ...request, lines: request.lines.map((line) => ({ ...line, itemName: itemStore.find((item) => item.id === line.itemId)?.name ?? "Unknown item", unit: itemStore.find((item) => item.id === line.itemId)?.unit ?? "unit" })), totalEstimate: request.lines.reduce((sum, line) => sum + line.quantity * (line.estimatedUnitCost ?? 0), 0) })));
   },
@@ -398,6 +403,7 @@ const inventoryServiceMethods = {
   },
 
   async createPurchaseRequest(input: { requestedBy: string; purpose: string; lines: { itemId: string; quantity: number }[] }): Promise<PurchaseRequest> {
+    if (typeof window !== "undefined") return apiInventory.createPurchaseRequest(input);
     assertCan(input.requestedBy, "purchase-request:create");
     if (input.purpose.trim().length < 5 || !input.lines.length) throw new Error("Add a purpose and at least one requested item.");
     if (new Set(input.lines.map((line) => line.itemId)).size !== input.lines.length) throw new Error("Each item can only appear once per request.");
@@ -542,7 +548,8 @@ const inventoryServiceMethods = {
   },
 
   async getReceipt(receiptId: string): Promise<ReceiptDetail | null> {
-    if (!["storekeeper", "head-of-stores", "director-finance", "internal-audit"].includes(activeRole)) throw new Error("Receipts are not available for this role.");
+    if (typeof window !== "undefined") return apiInventory.getReceipt(receiptId);
+    /* demo implementation retired after API connection */
     const receipt = receiptStore.find((entry) => entry.id === receiptId);
     if (!receipt) return null;
     const record = receiptRecord(receipt);
@@ -557,6 +564,8 @@ const inventoryServiceMethods = {
   },
 
   async createReceipt(input: ReceiptInput, actorId: string): Promise<Receipt> {
+    if (typeof window !== "undefined") return apiInventory.createReceipt(input, actorId);
+    /* demo implementation retired after API connection */
     assertCan(actorId, "receipt:create");
     const receiptLines: (ReceiptLine & { receiptInformation: NonNullable<ReceiptLine["receiptInformation"]>; attachments: ReceiptInput["attachments"] })[] = input.lines.map((line) => ({ ...line, receiptInformation: line.receiptInformation ?? { supplier: input.supplier, receivedAt: input.receivedAt, purchaseOrder: input.purchaseOrder, invoiceNumber: input.invoiceNumber, waybillNumber: input.waybillNumber }, attachments: (line.attachments as ReceiptInput["attachments"] | undefined) ?? input.attachments }));
     if (!receiptLines.length) throw new Error("Add at least one receipt line.");
@@ -634,11 +643,13 @@ const inventoryServiceMethods = {
   },
 
   async getMyRequisitions(requesterId: string): Promise<RequisitionView[]> {
+    if (typeof window !== "undefined") return apiInventory.requisitions();
     if (activeRole !== "department-user" || requesterId !== activeUserId) throw new Error("You can only view your own requisitions.");
     return structuredClone(requisitionStore.filter((request) => request.requesterId === requesterId).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(requisitionView));
   },
 
   async getRequisitionsForReport(): Promise<RequisitionView[]> {
+    if (typeof window !== "undefined") return apiInventory.requisitions();
     if (activeRole === "department-user") {
       return structuredClone(requisitionStore.filter((request) => request.requesterId === activeUserId).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(requisitionView));
     }
@@ -647,11 +658,13 @@ const inventoryServiceMethods = {
   },
 
   async getApprovalQueue(department?: string): Promise<RequisitionView[]> {
+    if (typeof window !== "undefined") return (await apiInventory.requisitions("submitted")).filter((request) => !department || request.department === department);
     if (activeRole !== "head-of-stores") throw new Error("Only the Head of Stores can access the requisition approval queue.");
     return structuredClone(requisitionStore.filter((request) => request.status === "submitted" && (!department || request.department === department)).sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map(requisitionView));
   },
 
   async getIssueQueue(): Promise<RequisitionView[]> {
+    if (typeof window !== "undefined") return (await apiInventory.requisitions()).filter((request) => request.status === "approved" || request.status === "partly-issued");
     if (activeRole !== "head-of-stores" && activeRole !== "storekeeper") throw new Error("Only Stores staff can access the issue queue.");
     return structuredClone(requisitionStore.filter((request) => request.status === "approved" || request.status === "partly-issued").sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map(requisitionView));
   },
@@ -669,6 +682,7 @@ const inventoryServiceMethods = {
   },
 
   async getRequisition(requisitionId: string): Promise<RequisitionView | null> {
+    if (typeof window !== "undefined") { try { return await apiInventory.requisition(requisitionId); } catch { return null; } }
     const request = requisitionStore.find((entry) => entry.id === requisitionId);
     if (request && activeRole === "department-user" && request.requesterId !== activeUserId) throw new Error("You can only view your own requisitions.");
     if (activeRole === "internal-audit" || activeRole === "director-finance") throw new Error("Requisitions are not available for this role.");
@@ -676,6 +690,7 @@ const inventoryServiceMethods = {
   },
 
   async createRequisition(input: { requesterId: string; department: string; lines: NewRequisitionLine[]; status: "draft" | "submitted" }): Promise<Requisition> {
+    if (typeof window !== "undefined") return apiInventory.createRequisition(input);
     assertCan(input.requesterId, "requisition:create");
     const requester = demoUsers.find((user) => user.id === input.requesterId);
     if (!requester?.department || input.department.trim() !== requester.department) throw new Error("A requisition must belong to the signed-in user's department.");
@@ -695,6 +710,7 @@ const inventoryServiceMethods = {
   },
 
   async submitDraftRequisition(requisitionId: string, requesterId: string): Promise<Requisition> {
+    if (typeof window !== "undefined") return apiInventory.submitRequisition(requisitionId);
     assertCan(requesterId, "requisition:submit");
     const request = requisitionStore.find((entry) => entry.id === requisitionId && entry.requesterId === requesterId);
     if (!request || request.status !== "draft") throw new Error("This draft cannot be submitted.");
@@ -704,6 +720,7 @@ const inventoryServiceMethods = {
   },
 
   async reviewRequisition(requisitionId: string, input: { decision: "approve" | "reject"; approvedQuantities?: number[]; reason?: string }, reviewerId: string): Promise<Requisition> {
+    if (typeof window !== "undefined") return apiInventory.reviewRequisition(requisitionId, input);
     assertCan(reviewerId, "requisition:review");
     const request = requisitionStore.find((entry) => entry.id === requisitionId);
     if (!request || request.status !== "submitted") throw new Error("This requisition is no longer awaiting approval.");
@@ -723,6 +740,7 @@ const inventoryServiceMethods = {
   },
 
   async issueRequisition(requisitionId: string, lineInputs: IssueLineInput[], receivingOfficer: string, issuerId: string): Promise<IssueVoucher> {
+    if (typeof window !== "undefined") return apiInventory.issueRequisition(requisitionId, lineInputs, receivingOfficer);
     assertCan(issuerId, "requisition:issue");
     const request = requisitionStore.find((entry) => entry.id === requisitionId);
     if (!request || (request.status !== "approved" && request.status !== "partly-issued")) throw new Error("This requisition is not ready for issue.");
@@ -766,6 +784,7 @@ const inventoryServiceMethods = {
   },
 
   async getIssueVoucher(voucherId: string): Promise<(Omit<IssueVoucher, "lines"> & { requisitionReference: string; issuerName: string; lines: (IssueVoucher["lines"][number] & { itemName: string; itemCode: string; unit: string })[] }) | null> {
+    if (typeof window !== "undefined") { try { return await apiInventory.voucher(voucherId); } catch { return null; } }
     const voucher = issueVoucherStore.find((entry) => entry.id === voucherId);
     if (!voucher) return null;
     const request = requisitionStore.find((entry) => entry.id === voucher.requisitionId);
@@ -788,6 +807,7 @@ const inventoryServiceMethods = {
   },
 
   async confirmIssueVoucherReceipt(voucherId: string, requesterId: string) {
+    if (typeof window !== "undefined") return apiInventory.confirmVoucher(voucherId);
     assertCan(requesterId, "requisition:confirm-receipt");
     const voucher = issueVoucherStore.find((entry) => entry.id === voucherId);
     const request = voucher && requisitionStore.find((entry) => entry.id === voucher.requisitionId);
@@ -864,12 +884,14 @@ const inventoryServiceMethods = {
   },
 
   async getDepartmentReturns(): Promise<DepartmentReturnView[]> {
+    if (typeof window !== "undefined") return apiInventory.getReturns();
     if (!["department-user", "storekeeper", "head-of-stores", "director-finance", "internal-audit"].includes(activeRole)) throw new Error("Returns are not available for this role.");
     const records = activeRole === "department-user" ? departmentReturnStore.filter((entry) => entry.submittedBy === activeUserId) : departmentReturnStore;
     return structuredClone(records.map(departmentReturnView).sort((a, b) => b.submittedAt.localeCompare(a.submittedAt)));
   },
 
   async createDepartmentReturn(input: { department: string; lines: { itemId: string; quantity: number; classification: "serviceable" | "unserviceable"; reason: string; attachments?: Attachment[] }[] }, actorId: string): Promise<DepartmentReturnView> {
+    if (typeof window !== "undefined") return apiInventory.createReturn(input);
     assertCan(actorId, "return:create");
     const actor = demoUsers.find((entry) => entry.id === actorId)!;
     if (!actor.department || input.department.trim() !== actor.department.trim()) throw new Error("Returns must be submitted for your assigned department.");
@@ -897,6 +919,7 @@ const inventoryServiceMethods = {
   },
 
   async reviewDepartmentReturn(returnId: string, lineId: string, decision: "approve" | "reject", classification: "serviceable" | "unserviceable", actorId: string): Promise<DepartmentReturnView> {
+    if (typeof window !== "undefined") return apiInventory.reviewReturn(returnId, lineId, decision, classification);
     if (activeRole === "storekeeper") assertCan(actorId, "return:receive");
     else assertCan(actorId, "return:review");
     const record = departmentReturnStore.find((entry) => entry.id === returnId);
@@ -922,6 +945,7 @@ const inventoryServiceMethods = {
   },
 
   async getUnserviceableRegister(): Promise<UnserviceableRecordView[]> {
+    if (typeof window !== "undefined") return apiInventory.getUnserviceable();
     if (!["head-of-stores", "director-finance", "internal-audit"].includes(activeRole)) throw new Error("The unserviceable register is not available for this role.");
     return structuredClone(unserviceableStore.map(unserviceableView).sort((a, b) => b.approvedAt.localeCompare(a.approvedAt)));
   },
@@ -941,6 +965,7 @@ const inventoryServiceMethods = {
   },
 
   async getBoardSurveys(): Promise<BoardSurveyView[]> {
+    if (typeof window !== "undefined") return apiInventory.getSurveys();
     if (!["head-of-stores", "director-finance", "internal-audit"].includes(activeRole)) throw new Error("Board of Survey records are not available for this role.");
     return structuredClone(boardSurveyStore.map(boardSurveyView).sort((a, b) => b.recordedAt.localeCompare(a.recordedAt)));
   },
@@ -952,6 +977,7 @@ const inventoryServiceMethods = {
   },
 
   async createBoardSurvey(input: { unserviceableRecordId: string; quantity: number; reason: string; serialNumbers: string[]; attachments: (Attachment & { documentType: "survey-supporting"; previewData: string })[] }, actorId: string): Promise<BoardSurveyView> {
+    if (typeof window !== "undefined") return apiInventory.createSurvey(input);
     assertCan(actorId, "survey:create");
     const unserviceable = unserviceableStore.find((entry) => entry.id === input.unserviceableRecordId);
     if (!unserviceable) throw new Error("Choose an approved item from the unserviceable register.");
@@ -977,6 +1003,7 @@ const inventoryServiceMethods = {
   },
 
   async transitionBoardSurvey(surveyId: string, nextStatus: BoardSurveyStatus, actorId: string, role: UserRole): Promise<BoardSurveyView> {
+    if (typeof window !== "undefined") return apiInventory.transitionSurvey(surveyId, nextStatus);
     const requiredAction: InventoryAction = nextStatus === "under-review" ? "survey:review" : nextStatus === "approved-for-disposal" ? "survey:approve-disposal" : "survey:dispose";
     const actorRole = assertCan(actorId, requiredAction);
     if (actorRole !== role) throw new Error("The supplied role does not match the signed-in demo user.");
@@ -1093,6 +1120,8 @@ const inventoryServiceMethods = {
   },
 
   async createCategory(input: Pick<Category, "name" | "description">, actorId: string): Promise<Category> {
+    if (typeof window !== "undefined") return apiInventory.createCategory(input);
+    /* demo implementation retired after API connection */
     assertCan(actorId, "category:create");
     if (!input.name.trim()) throw new Error("Enter a category name.");
     if (categoryStore.some((category) => category.name.trim().toLowerCase() === input.name.trim().toLowerCase())) throw new Error("A category with this name already exists.");
@@ -1102,6 +1131,8 @@ const inventoryServiceMethods = {
   },
 
   async createItem(input: NewItemInput, actorId: string): Promise<Item> {
+    if (typeof window !== "undefined") return apiInventory.createItem(input, actorId);
+    /* demo implementation retired after API connection */
     assertCan(actorId, "item:create");
     if (!Number.isInteger(input.openingQuantity) || input.openingQuantity < 0) throw new Error("Opening quantity must be a non-negative whole number.");
     validateItemDescription(input);
@@ -1121,6 +1152,8 @@ const inventoryServiceMethods = {
   },
 
   async updateItem(itemId: string, input: ItemInput, actorId: string): Promise<Item> {
+    if (typeof window !== "undefined") return apiInventory.updateItem(itemId, input, actorId);
+    /* demo implementation retired after API connection */
     assertCan(actorId, "item:update");
     validateItemDescription(input);
     const current = itemStore.find((item) => item.id === itemId);
@@ -1142,6 +1175,7 @@ const inventoryServiceMethods = {
   },
 
   async getDashboardActivity(filters: DashboardActivityFilters = {}) {
+    if (typeof window !== "undefined") return apiInventory.activities(filters);
     if (activeRole !== "director-finance" && activeRole !== "head-of-stores") throw new Error("Recent activity is not available for this demo role.");
     const activities = buildDashboardActivities({
       users: demoUsers.map(({ id, name }) => ({ id, name })),

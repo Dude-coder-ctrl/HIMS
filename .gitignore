@@ -4,6 +4,7 @@
 **/out/
 **/build/
 .env*
+!**/.env.example
 *.tsbuildinfo
 next-env.d.ts
 .DS_Store
@@ -13,3 +14,4 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 .vercel/
+frontend/next-live.log

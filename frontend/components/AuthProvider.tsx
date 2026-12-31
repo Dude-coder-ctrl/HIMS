@@ -1,14 +1,22 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { authService } from "../src/lib/auth-service";
+import { apiAuth } from "../src/lib/api-auth";
 import { setInventoryServiceRole } from "../src/lib/inventory-service";
 import { applySettingsToDocument, getUserSettings, saveUserSettings, setActiveSettingsUser } from "../src/lib/user-settings";
-import type { User, UserRole } from "../src/types/domain";
+import type { User } from "../src/types/domain";
 
-type AuthContextValue = { user: User | null; loading: boolean; signIn: (role: UserRole) => User | null; signOut: () => void; switchRole: (role: UserRole) => User | null; updateProfile: (profile: Partial<Pick<User, "name" | "email" | "department" | "jobTitle" | "avatarUrl">>) => User | null };
+type AuthContextValue = { user: User | null; loading: boolean; signIn: (email: string, password: string) => Promise<User>; signOut: () => void; updateProfile: (profile: Partial<Pick<User, "name" | "email" | "department" | "jobTitle" | "avatarUrl">>) => User | null };
 const AuthContext = createContext<AuthContextValue | null>(null);
-const STORAGE_KEY = "hims.demo-user";
+
+function applySignedInUser(account: User): User {
+  setActiveSettingsUser(account.id);
+  const settings = getUserSettings(account.id);
+  const currentUser = { ...account, name: settings.profile.name || account.name, email: account.email, department: account.department, jobTitle: settings.profile.jobTitle ?? account.jobTitle, avatarUrl: settings.profile.avatarUrl };
+  applySettingsToDocument(settings);
+  setInventoryServiceRole(currentUser.role, currentUser.id);
+  return currentUser;
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
@@ -17,49 +25,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!loading) document.title = user ? "HTU IMS" : "Sign in | HTU IMS";
   }, [user, loading]);
   useEffect(() => {
+    let active = true;
     const timer = window.setTimeout(() => {
-      try {
-        const value = sessionStorage.getItem(STORAGE_KEY);
-        if (value) {
-          const saved = JSON.parse(value) as User;
-          const currentAccount = authService.getDemoUserForRole(saved.role);
-          if (currentAccount) {
-            setActiveSettingsUser(currentAccount.id);
-            const profile = getUserSettings(currentAccount.id).profile;
-            const currentUser = { ...currentAccount, name: profile.name || currentAccount.name, email: profile.email || currentAccount.email, department: profile.department ?? currentAccount.department, jobTitle: profile.jobTitle ?? currentAccount.jobTitle, avatarUrl: profile.avatarUrl };
-            setUser(currentUser);
-            applySettingsToDocument(getUserSettings(currentAccount.id));
-            setInventoryServiceRole(currentAccount.role, currentAccount.id);
-          } else { sessionStorage.removeItem(STORAGE_KEY); setActiveSettingsUser(null); }
-        }
-      } catch {
-        sessionStorage.removeItem(STORAGE_KEY);
-        setActiveSettingsUser(null);
-        applySettingsToDocument(getUserSettings(""));
-      } finally {
-        setLoading(false);
-      }
+      void apiAuth.restore().then((account) => {
+        if (!active) return;
+        if (account) setUser(applySignedInUser(account));
+        else { setActiveSettingsUser(null); applySettingsToDocument(getUserSettings("")); }
+      }).finally(() => { if (active) setLoading(false); });
     }, 0);
-    return () => window.clearTimeout(timer);
+    return () => { active = false; window.clearTimeout(timer); };
   }, []);
-  const saveUser = useCallback((role: UserRole) => {
-    const account = authService.getDemoUserForRole(role) ?? null;
-    const settings = account ? getUserSettings(account.id) : null;
-    const next = account && settings ? { ...account, ...settings.profile, name: settings.profile.name || account.name, email: settings.profile.email || account.email, department: settings.profile.department ?? account.department, jobTitle: settings.profile.jobTitle ?? account.jobTitle } : null;
-    if (next && settings) { setActiveSettingsUser(next.id); applySettingsToDocument(settings); sessionStorage.setItem(STORAGE_KEY, JSON.stringify(next)); setUser(next); setInventoryServiceRole(next.role, next.id); }
+  const signIn = useCallback(async (email: string, password: string) => {
+    const account = await apiAuth.login(email, password);
+    const next = applySignedInUser(account);
+    setUser(next);
     return next;
   }, []);
-  const signOut = useCallback(() => { sessionStorage.removeItem(STORAGE_KEY); setUser(null); setActiveSettingsUser(null); applySettingsToDocument(getUserSettings("")); setInventoryServiceRole("head-of-stores", "USR-001"); }, []);
+  const signOut = useCallback(() => {
+    void apiAuth.logout();
+    setUser(null);
+    setActiveSettingsUser(null);
+    applySettingsToDocument(getUserSettings(""));
+    setInventoryServiceRole("head-of-stores", "USR-001");
+  }, []);
   const updateProfile = useCallback((profile: Partial<Pick<User, "name" | "email" | "department" | "jobTitle" | "avatarUrl">>) => {
     if (!user) return null;
     const settings = getUserSettings(user.id);
-    const next = { ...user, ...profile };
-    saveUserSettings(user.id, { ...settings, profile: { ...settings.profile, name: next.name, email: next.email, department: next.department, jobTitle: next.jobTitle, avatarUrl: next.avatarUrl } });
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    const next = { ...user, ...profile, email: user.email, department: user.department };
+    saveUserSettings(user.id, { ...settings, profile: { ...settings.profile, name: next.name, email: user.email, department: user.department, jobTitle: next.jobTitle, avatarUrl: next.avatarUrl } });
     setUser(next);
     return next;
   }, [user]);
-  const value = useMemo(() => ({ user, loading, signIn: saveUser, switchRole: saveUser, signOut, updateProfile }), [user, loading, saveUser, signOut, updateProfile]);
+  const value = useMemo(() => ({ user, loading, signIn, signOut, updateProfile }), [user, loading, signIn, signOut, updateProfile]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
@@ -68,3 +65,4 @@ export function useAuth() {
   if (!context) throw new Error("useAuth must be used within AuthProvider");
   return context;
 }
+
