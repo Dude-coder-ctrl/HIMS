@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type TouchEvent } from "react";
 import Link from "next/link";
-import { ArrowLeft, Search, ShieldAlert, X } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Search, ShieldAlert, X } from "lucide-react";
 import { useAuth } from "../../../components/AuthProvider";
 import { DashboardActivityRows } from "../../../components/DashboardActivityFeed";
 import { inventoryService } from "../../../src/lib/inventory-service";
@@ -18,6 +18,7 @@ export default function DashboardActivityPage() {
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  const touchStartX = useRef<number | null>(null);
 
   useEffect(() => {
     if (user?.role !== "director-finance" && user?.role !== "head-of-stores") return;
@@ -36,6 +37,15 @@ export default function DashboardActivityPage() {
 
   const hasFilters = Boolean(search || category !== "all" || dateFrom || dateTo);
   const clearFilters = () => { setSearch(""); setCategory("all"); setDateFrom(""); setDateTo(""); setPage(1); };
+  const totalPages = feed?.totalPages ?? 1;
+  const changePage = (nextPage: number) => setPage(Math.max(1, Math.min(totalPages, nextPage)));
+  const handleSwipeEnd = (event: TouchEvent<HTMLDivElement>) => {
+    if (touchStartX.current === null) return;
+    const distance = event.changedTouches[0].clientX - touchStartX.current;
+    touchStartX.current = null;
+    if (Math.abs(distance) < 45) return;
+    changePage(page + (distance < 0 ? 1 : -1));
+  };
 
   return <div className="dashboard-page dashboard-activity-page">
     <Link className="back-link" href="/dashboard"><ArrowLeft size={15} /> Back to dashboard</Link>
@@ -51,10 +61,17 @@ export default function DashboardActivityPage() {
       </div>
       <div className="dashboard-activity-count">{loading ? "Loading activity..." : `${feed?.total ?? 0} ${(feed?.total ?? 0) === 1 ? "activity" : "activities"}`}</div>
       {error ? <div className="state-message error-state">Activity history could not be loaded. Refresh the page and try again.</div>
-        : loading ? <div className="state-message" role="status">Loading activity history...</div>
+        : loading && !feed ? <div className="state-message" role="status">Loading activity history...</div>
           : <>
-            <DashboardActivityRows activities={feed?.activities ?? []} />
-            {(feed?.totalPages ?? 0) > 1 && <nav className="dashboard-activity-pagination" aria-label="Activity pages"><button className="button button-secondary" type="button" disabled={page <= 1} onClick={() => setPage((current) => current - 1)}>Previous</button><span>Page {feed?.page ?? 1} of {feed?.totalPages ?? 1}</span><button className="button button-secondary" type="button" disabled={page >= (feed?.totalPages ?? 1)} onClick={() => setPage((current) => current + 1)}>Next</button></nav>}
+            <div className="dashboard-activity-slide" key={page} onTouchStart={(event) => { touchStartX.current = event.touches[0].clientX; }} onTouchEnd={handleSwipeEnd}>
+              <DashboardActivityRows activities={feed?.activities ?? []} />
+            </div>
+            {(feed?.totalPages ?? 0) > 1 && <nav className="dashboard-activity-pagination" aria-label="Activity pages">
+              <div className="activity-page-segments" aria-label={`Page ${page} of ${totalPages}`}>
+                {Array.from({ length: totalPages }, (_, index) => index + 1).map((pageNumber) => <button key={pageNumber} className={`activity-page-segment${pageNumber === page ? " is-current" : ""}`} type="button" aria-label={`Go to page ${pageNumber}`} aria-current={pageNumber === page ? "page" : undefined} onClick={() => changePage(pageNumber)} />)}
+              </div>
+              <div className="activity-page-arrows"><button className="activity-page-arrow" type="button" aria-label="Previous page" disabled={page <= 1} onClick={() => changePage(page - 1)}><ChevronLeft size={20} /></button><button className="activity-page-arrow" type="button" aria-label="Next page" disabled={page >= totalPages} onClick={() => changePage(page + 1)}><ChevronRight size={20} /></button></div>
+            </nav>}
           </>}
     </section>
   </div>;

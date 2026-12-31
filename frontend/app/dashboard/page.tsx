@@ -28,7 +28,7 @@ const roleTitle: Record<UserRole, string> = {
 
 const roleActions: Record<UserRole, { label: string; href: string; icon: typeof Boxes }[]> = {
   "director-finance": [
-    { label: "Finance reports", href: "/dashboard/finance", icon: Wallet },
+    { label: "Activity log", href: "/dashboard/finance", icon: Wallet },
     { label: "View receipts", href: "/dashboard/receipts", icon: PackageCheck },
   ],
   "internal-audit": [
@@ -229,7 +229,7 @@ export default function DashboardPage() {
     {loading ? <section className="surface state-message" role="status">Loading dashboard...</section> : <>
       {role === "director-finance" && <>
         {analytics ? <DirectorDashboardAnalytics reports={analytics} /> : <section className="surface state-message">Finance analytics could not be loaded.</section>}
-        <div className="dashboard-role-grid finance-director-panels"><TableSection title="Recent receipts" description="Most recently recorded supplier receipts." className="finance-receipts-card" icon={Truck}><FinanceReceiptsTable receipts={dateFilteredReceipts} /></TableSection><TableSection title="Current inventory value" description="Current stock valuation across all catalog items." className="finance-inventory-card"><div className="finance-inventory-value"><span className="finance-inventory-value-icon"><Wallet size={22} aria-hidden="true" /></span><strong>{formatCurrency(inventoryValue)}</strong><small>Across {items.length} catalog items</small></div></TableSection></div>
+        <div className="dashboard-role-grid finance-director-panels"><TableSection title="Current inventory value" description="Current stock valuation across all catalog items." className="finance-inventory-card"><div className="finance-inventory-value"><span className="finance-inventory-value-icon"><Wallet size={22} aria-hidden="true" /></span><strong>{formatCurrency(inventoryValue)}</strong><small>Across {items.length} catalog items</small></div></TableSection><TableSection title="Recent receipts" description="Most recently recorded supplier receipts." className="finance-receipts-card" icon={Truck}><FinanceReceiptsTable receipts={dateFilteredReceipts} /></TableSection></div>
       </>}
 
       {role === "internal-audit" && <>

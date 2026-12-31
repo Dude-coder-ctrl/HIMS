@@ -65,6 +65,29 @@ export function buildExpenditureTimeline(receipts: DashboardAnalyticsSnapshot["r
   return buildReceiptTimeline(receipts, bounds, period, (receipt) => expenditureForReceipt(receipt), "expenditure") as ExpenditureTimelinePoint[];
 }
 
+export function buildFinanceActivityTimeline(reports: DashboardAnalyticsSnapshot, bounds: FinanceBounds, period: FinancePeriod) {
+  const timeline = buildExpenditureTimeline(reports.receipts, bounds, period);
+  const days = Math.floor((Date.parse(`${bounds.to}T00:00:00Z`) - Date.parse(`${bounds.from}T00:00:00Z`)) / 86_400_000) + 1;
+  const bucket = period === "year" ? "month" : days <= 45 ? "day" : "week";
+  const bucketKey = (value: string) => {
+    const date = value.slice(0, 10);
+    if (date < bounds.from || date > bounds.to) return "";
+    if (bucket === "month") return date.slice(0, 7);
+    if (bucket === "week") {
+      const monday = new Date(`${date}T00:00:00`);
+      monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+      return isoDate(monday);
+    }
+    return date;
+  };
+  const countEvents = (dates: string[], key: string) => dates.reduce((total, date) => total + (bucketKey(date) === key ? 1 : 0), 0);
+  return timeline.map((point) => ({
+    ...point,
+    "Department Returns": countEvents(reports.departmentReturns.map((entry) => entry.reviewedAt), point.date),
+    "Board of Survey": countEvents(reports.boardSurveys.map((entry) => entry.recordedAt), point.date),
+  }));
+}
+
 export function buildReceiptQuantityTimeline(receipts: OperationalDashboardAnalyticsSnapshot["receipts"], bounds: FinanceBounds, period: FinancePeriod): ReceiptCountTimelinePoint[] {
   return buildReceiptTimeline(receipts, bounds, period, (receipt) => receipt.receiptCount, "receipts") as ReceiptCountTimelinePoint[];
 }

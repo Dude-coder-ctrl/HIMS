@@ -33,7 +33,7 @@ const navGroups: NavGroup[] = [
   ] },
   { label: "Reports & oversight", links: [
     { label: "Expenditure entry", href: "/dashboard/finance", icon: WalletCards, roles: ["head-of-stores"] },
-    { label: "Finance reports", href: "/dashboard/finance", icon: WalletCards, roles: ["director-finance"] },
+    { label: "Activity log", href: "/dashboard/finance", icon: WalletCards, roles: ["director-finance"] },
     { label: "Manage users", href: "/dashboard/users", icon: Users, roles: ["head-of-stores"] },
     { label: "Receipts Report", href: "/dashboard/reports/receipts", icon: FileBarChart, roles: ["storekeeper", "head-of-stores"] },
     { label: "Approvals Report", href: "/dashboard/reports/approvals", icon: FileBarChart, roles: ["head-of-stores"] },

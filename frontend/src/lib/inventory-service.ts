@@ -72,8 +72,10 @@ export type ReportActivity = { id: string; occurredAt: string; event: string; re
 export type AuditDocument = Attachment & { linkedReference: string; context: string; itemName: string; categoryId?: string; department: string };
 export type ReportsSnapshot = { items: ItemListRecord[]; receipts: ReceiptListRecord[]; requisitions: RequisitionView[]; transactions: ReportTransaction[]; reorders: ReorderView[]; surveys: BoardSurveyView[]; activities: ReportActivity[]; documents: AuditDocument[] };
 export type DashboardAnalyticsSnapshot = {
-  receipts: Pick<ReceiptListRecord, "receivedAt" | "purchaseType" | "pettyCashAmount" | "totalValue">[];
+  receipts: Pick<ReceiptListRecord, "receivedAt" | "purchaseType" | "pettyCashAmount" | "totalValue" | "department" | "budgetDepartment">[];
   transactions: Pick<ReportTransaction, "type" | "occurredAt" | "departmentName" | "itemName" | "itemCode" | "quantity" | "unitValue">[];
+  departmentReturns: { reviewedAt: string; department: string }[];
+  boardSurveys: { recordedAt: string }[];
 };
 export type OperationalDashboardAnalyticsSnapshot = {
   receipts: { receivedAt: string; receiptCount: number }[];
@@ -1062,14 +1064,16 @@ const inventoryServiceMethods = {
     if (activeRole !== "director-finance") throw new Error("Financial dashboard analytics are only available to the Finance Director.");
     const receipts = receiptStore.map((receipt) => {
       const row = receiptRecord(receipt);
-      return { receivedAt: row.receivedAt, purchaseType: row.purchaseType, pettyCashAmount: row.pettyCashAmount, totalValue: row.totalValue };
+      return { receivedAt: row.receivedAt, purchaseType: row.purchaseType, pettyCashAmount: row.pettyCashAmount, totalValue: row.totalValue, department: row.department ?? row.budgetDepartment ?? "Unassigned", budgetDepartment: row.budgetDepartment };
     });
     const transactions = transactionStore.filter((transaction) => transaction.status === "posted" && transaction.type === "issue").map((transaction) => {
       const item = itemStore.find((entry) => entry.id === transaction.itemId);
       const departmentName = transaction.department ?? (transaction.requisitionId ? requisitionStore.find((entry) => entry.id === transaction.requisitionId)?.department : undefined);
       return { type: transaction.type, occurredAt: transaction.occurredAt, departmentName: departmentName ?? "Unassigned", itemName: item?.name ?? "Unknown item", itemCode: item?.sku ?? transaction.itemId, quantity: transaction.quantity, unitValue: transaction.unitValue };
     });
-    return structuredClone({ receipts, transactions });
+    const departmentReturns = departmentReturnStore.flatMap((record) => record.lines.filter((line) => Boolean(line.reviewedAt)).map((line) => ({ reviewedAt: line.reviewedAt!, department: record.department })));
+    const boardSurveys = boardSurveyStore.map((record) => ({ recordedAt: record.recordedAt }));
+    return structuredClone({ receipts, transactions, departmentReturns, boardSurveys });
   },
 
   async getOperationalDashboardAnalyticsSnapshot(): Promise<OperationalDashboardAnalyticsSnapshot> {
